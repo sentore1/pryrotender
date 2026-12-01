@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     if (authError || !user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
     // 2. Read the request body
-    const { to, subject, body, test } = await request.json();
+    const { to, subject, body, test, attachDocumentIds } = await request.json();
 
     // 3. Load this user's saved email settings (RLS restricts to the owner's row)
     const { data: settings, error: settingsError } = await client
@@ -109,19 +109,43 @@ export async function POST(request: NextRequest) {
         '</div>';
     }
 
-    // 5. Send via the user's own account
+    // 5. Collect attachments: selected company documents (certificates of
+    //    completion, product attachments, client documents) owned by the user.
+    let attachments: { filename: string; content: Buffer; contentType?: string }[] = [];
+    if (Array.isArray(attachDocumentIds) && attachDocumentIds.length > 0) {
+      const { data: docs } = await client
+        .from('company_documents')
+        .select('id, name, file_url, file_name, content_type')
+        .eq('user_id', user.id)
+        .in('id', attachDocumentIds);
+
+      const { urlToAttachment } = await import('@/lib/mail');
+      for (const doc of docs || []) {
+        const att = await urlToAttachment(doc.file_url, doc.file_name || doc.name);
+        if (att) {
+          attachments.push({
+            filename: doc.file_name || att.filename,
+            content: att.content,
+            contentType: doc.content_type || att.contentType,
+          });
+        }
+      }
+    }
+
+    // 6. Send via the user's own account
     try {
       await sendUserEmail(settings as EmailConfig, {
         to: recipient,
         subject: emailSubject,
         html,
         text,
+        attachments,
       });
     } catch (sendErr: unknown) {
       return NextResponse.json({ success: false, error: friendlyEmailError(sendErr) }, { status: 502 });
     }
 
-    return NextResponse.json({ success: true, to: recipient });
+    return NextResponse.json({ success: true, to: recipient, attachments: attachments.length });
   } catch (error: unknown) {
     console.error('send-email error:', error);
     return NextResponse.json({ success: false, error: 'Failed to send email.' }, { status: 500 });

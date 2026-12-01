@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { supplierId, title, items } = body;
+    const { supplierId, title, items, category } = body;
 
     if (!items?.length) {
       return NextResponse.json({ success: false, error: 'Items are required' }, { status: 400 });
@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
         token,
         title: title || 'Quote Request',
         items,
+        category: category || null,
         status: 'pending',
       })
       .select('id, token')

@@ -5,7 +5,7 @@ const GROQ_MODEL = 'qwen/qwen3.8-27b';
 export async function generateProposal(
   tenderDetails: string,
   requirements: string,
-  companyInfo?: { name?: string; address?: string; phone?: string; email?: string; website?: string; refNumber?: string; bio?: string; requiredDocuments?: string[]; formerClients?: { name: string; project: string }[]; pricingItems?: { name: string; description?: string; unit?: string; unit_price: number; currency?: string; category?: string; margin_pct?: number }[] }
+  companyInfo?: { name?: string; address?: string; phone?: string; email?: string; website?: string; refNumber?: string; bio?: string; requiredDocuments?: string[]; formerClients?: { name: string; project: string }[]; pricingItems?: { name: string; description?: string; unit?: string; unit_price: number; currency?: string; category?: string; margin_pct?: number }[]; documents?: { name: string; doc_type: string; description?: string | null }[] }
 ): Promise<string> {
   if (!hasGroqKey()) {
     return generateMockProposal(tenderDetails, requirements, companyInfo);
@@ -23,14 +23,21 @@ export async function generateProposal(
     ? `\nFORMER CLIENTS & PROJECTS (use these in the experience section):\n${co.formerClients.map(c => `- ${c.name}${c.project ? ': ' + c.project : ''}`).join('\n')}`
     : '';
 
-  // Build pricing items section — these are the user's catalogue prices to use in the budget
+  // Build pricing items section — grouped by category so each tender is
+  // priced from the right category's prices and margins
   const pricingSection = co.pricingItems?.length
-    ? `\n\nPRICING CATALOGUE (use these exact prices in the budget/cost breakdown where applicable):\n${co.pricingItems.map(item => {
+    ? `\n\nPRICING CATALOGUE (grouped by category — use these exact prices in the budget/cost breakdown where applicable, matching tender items to their category):\n${co.pricingItems.map(item => {
         const margin = item.margin_pct || 0;
         const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
         const marginNote = margin > 0 ? ` (includes ${margin}% margin → ${Math.round(finalPrice)} ${item.currency || 'RWF'})` : '';
-        return `- ${item.name}${item.unit ? ` (${item.unit})` : ''}: ${item.unit_price} ${item.currency || 'RWF'}${marginNote}${item.description ? ` — ${item.description}` : ''}`;
+        const cat = item.category && item.category !== 'goods' && item.category !== 'service' ? `[${item.category}] ` : '';
+        return `- ${cat}${item.name}${item.unit ? ` (${item.unit})` : ''}: ${item.unit_price} ${item.currency || 'RWF'}${marginNote}${item.description ? ` — ${item.description}` : ''}`;
       }).join('\n')}`
+    : '';
+
+  // Certificates of completion / product attachments the company can submit
+  const attachmentsSection = co.documents?.length
+    ? `\nCERTIFICATES & ATTACHMENTS AVAILABLE (mention the relevant ones as enclosures):\n${co.documents.map(d => `- ${d.doc_type === 'certificate' ? 'Certificate of Completion' : d.doc_type === 'client' ? 'Client Reference Document' : 'Product Attachment'}: ${d.name}${d.description ? ` — ${d.description}` : ''}`).join('\n')}`
     : '';
 
   const prompt = `You are an expert procurement proposal writer in Rwanda with 15+ years of experience writing winning tenders.
@@ -41,7 +48,7 @@ Address: ${co.address || '[Address, Kigali, Rwanda]'}
 Phone: ${co.phone || '[+250 XXX XXX XXX]'}
 Email: ${co.email || '[email@company.rw]'}
 Website: ${co.website || '[www.company.rw]'}
-Reference: ${co.refNumber || '[REF-' + new Date().getFullYear() + '-XXX]'}${bioSection}${docsSection}${clientsSection}${pricingSection}
+Reference: ${co.refNumber || '[REF-' + new Date().getFullYear() + '-XXX]'}${bioSection}${docsSection}${clientsSection}${pricingSection}${attachmentsSection}
 
 TENDER DETAILS:
 ${tenderDetails}
@@ -108,6 +115,7 @@ Compliance checklist, environmental and social commitments.
 
 ## 9. CONCLUSION
 Reaffirm commitment, top 5 competitive advantages, call to action.
+If CERTIFICATES & ATTACHMENTS AVAILABLE were provided, finish with an "## ENCLOSURES" section listing them as documents to be attached to the submission.
 
 Write formally and persuasively with Rwanda-specific context. Every table must be properly formatted markdown.`;
 

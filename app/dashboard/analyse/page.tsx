@@ -370,6 +370,11 @@ export default function AnalyseTenderPage() {
   const [missingQuoteSupplier, setMissingQuoteSupplier] = useState('');
   const [missingQuoteLoading, setMissingQuoteLoading] = useState(false);
   const [suppliersList, setSuppliersList] = useState<{ id: string; name: string }[]>([]);
+  const [missingQuoteCategory, setMissingQuoteCategory] = useState('goods');
+  const [categoryOptions, setCategoryOptions] = useState<string[]>(['goods', 'service']);
+  const [missingQuoteId, setMissingQuoteId] = useState('');
+  const [missingQuoteSending, setMissingQuoteSending] = useState(false);
+  const [missingQuoteEmailMsg, setMissingQuoteEmailMsg] = useState('');
 
   // Load the subscriber's company name once, so we can sign composed emails.
   useEffect(() => {
@@ -491,13 +496,16 @@ export default function AnalyseTenderPage() {
             margin_pct: '0',
             saved: false,
           })));
-          // Lazy-load suppliers list for the "ask supplier" option
+          // Lazy-load suppliers list + pricing categories for the "ask supplier" option
           try {
             const { data: { session: sess } } = await supabase.auth.getSession();
             if (sess?.access_token) {
               const supRes = await fetch('/api/suppliers', { headers: { Authorization: `Bearer ${sess.access_token}` } });
               const supData = await supRes.json();
               if (supData.success) setSuppliersList(supData.suppliers.map((s: any) => ({ id: s.id, name: s.name })));
+              const catRes = await fetch('/api/pricing-categories', { headers: { Authorization: `Bearer ${sess.access_token}` } });
+              const catData = await catRes.json();
+              if (catData.success) setCategoryOptions(['goods', 'service', ...(catData.categories || []).map((c: any) => c.name)]);
             }
           } catch { /* non-critical */ }
           setShowMissingModal(true);
@@ -879,16 +887,20 @@ export default function AnalyseTenderPage() {
 
                 {/* Ask a supplier section */}
                 <div className="border-t border-gray-100 pt-4 space-y-2">
-                  <p className="text-xs font-semibold text-gray-600">Don't know the prices? Ask a supplier:</p>
+                  <p className="text-xs font-semibold text-gray-600">Don&apos;t know the prices? Ask a supplier:</p>
                   <div className="flex gap-2">
                     <select value={missingQuoteSupplier} onChange={e => setMissingQuoteSupplier(e.target.value)}
                       className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                       <option value="">Select supplier...</option>
                       {suppliersList.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
                     </select>
+                    <select value={missingQuoteCategory} onChange={e => setMissingQuoteCategory(e.target.value)}
+                      className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                      {categoryOptions.map(c => <option key={c} value={c}>Category: {c}</option>)}
+                    </select>
                     <button
                       onClick={async () => {
-                        setMissingQuoteLoading(true); setMissingQuoteLink('');
+                        setMissingQuoteLoading(true); setMissingQuoteLink(''); setMissingQuoteId('');
                         const { data: { session } } = await supabase.auth.getSession();
                         if (!session?.access_token) { setMissingQuoteLoading(false); return; }
                         const items = missingItems.filter(i => !i.saved).map(i => ({
@@ -901,10 +913,10 @@ export default function AnalyseTenderPage() {
                         const res = await fetch('/api/supplier-quote/create', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-                          body: JSON.stringify({ supplierId: suppId || null, title: 'Price Request — Missing Items', items }),
+                          body: JSON.stringify({ supplierId: suppId || null, title: 'Price Request — Missing Items', category: missingQuoteCategory, items }),
                         });
                         const data = await res.json();
-                        if (data.success) setMissingQuoteLink(data.url);
+                        if (data.success) { setMissingQuoteLink(data.url); setMissingQuoteId(data.id); }
                         setMissingQuoteLoading(false);
                       }}
                       disabled={missingQuoteLoading || missingItems.every(i => i.saved)}
@@ -913,18 +925,41 @@ export default function AnalyseTenderPage() {
                     </button>
                   </div>
                   {missingQuoteLink && (
-                    <div className="bg-green-50 border border-green-200 rounded-lg p-3 flex items-center gap-2">
-                      <input type="text" readOnly value={missingQuoteLink}
-                        className="flex-1 px-2 py-1.5 bg-white border border-green-200 rounded text-xs text-gray-600" />
-                      <button onClick={() => navigator.clipboard.writeText(missingQuoteLink)}
-                        className="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700">Copy</button>
-                      {(() => {
-                        const supp = suppliersList.find(s => s.name === missingQuoteSupplier);
-                        return supp ? (
-                          <a href={`https://wa.me/${(supp as any).whatsapp || ''}`.replace(/[^0-9]/g, '')} target="_blank" rel="noopener noreferrer"
-                            className="text-xs text-green-600 hover:text-green-700 font-medium px-2">WhatsApp →</a>
-                        ) : null;
-                      })()}
+                    <div className="bg-green-50 border border-green-200 rounded-lg p-3 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <input type="text" readOnly value={missingQuoteLink}
+                          className="flex-1 px-2 py-1.5 bg-white border border-green-200 rounded text-xs text-gray-600" />
+                        <button onClick={() => navigator.clipboard.writeText(missingQuoteLink)}
+                          className="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700">Copy</button>
+                        {missingQuoteId && (
+                          <button onClick={async () => {
+                            setMissingQuoteSending(true);
+                            const { data: { session } } = await supabase.auth.getSession();
+                            try {
+                              const res = await fetch('/api/supplier-quote/send-email', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+                                body: JSON.stringify({ requestId: missingQuoteId, attachProductDocs: true }),
+                              });
+                              const data = await res.json();
+                              setMissingQuoteEmailMsg(data.success ? `✓ Email sent to ${data.to}` : (data.error || 'Failed to send.'));
+                            } catch { setMissingQuoteEmailMsg('Network error.'); }
+                            setMissingQuoteSending(false);
+                            setTimeout(() => setMissingQuoteEmailMsg(''), 6000);
+                          }} disabled={missingQuoteSending}
+                            className="px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                            {missingQuoteSending ? '…' : '✉ Send by Email'}
+                          </button>
+                        )}
+                        {(() => {
+                          const supp = suppliersList.find(s => s.name === missingQuoteSupplier);
+                          return supp ? (
+                            <a href={`https://wa.me/${(supp as any).whatsapp || ''}`.replace(/[^0-9]/g, '')} target="_blank" rel="noopener noreferrer"
+                              className="text-xs text-green-600 hover:text-green-700 font-medium px-2">WhatsApp →</a>
+                          ) : null;
+                        })()}
+                      </div>
+                      {missingQuoteEmailMsg && <p className={`text-xs font-medium ${missingQuoteEmailMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{missingQuoteEmailMsg}</p>}
                     </div>
                   )}
                 </div>

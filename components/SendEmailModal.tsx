@@ -53,6 +53,9 @@ export default function SendEmailModal({ proposal, onClose }: Props) {
   const [detectedEmails, setDetectedEmails] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [result, setResult]   = useState<{ ok: boolean; msg: string } | null>(null);
+  // Attachable company documents (certificates / product attachments)
+  const [documents, setDocuments] = useState<{ id: string; name: string; doc_type: string }[]>([]);
+  const [attachIds, setAttachIds] = useState<string[]>([]);
 
   // ── SMTP quick-setup form ─────────────────────────────────────────────────
   const [setupProvider, setSetupProvider] = useState<'gmail' | 'smtp'>('gmail');
@@ -69,6 +72,7 @@ export default function SendEmailModal({ proposal, onClose }: Props) {
   useEffect(() => {
     if (!proposal) return;
     setResult(null);
+    setAttachIds([]);
 
     // Extract contact emails from proposal content
     const found = extractEmails(proposal.content);
@@ -103,6 +107,16 @@ export default function SendEmailModal({ proposal, onClose }: Props) {
         .eq('user_id', user.id)
         .maybeSingle();
       setSmtpStatus(data?.smtp_user && data?.smtp_password ? 'configured' : 'not_configured');
+
+      // Load company documents for the attachment picker
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        try {
+          const res = await fetch('/api/company-documents', { headers: { Authorization: `Bearer ${session.access_token}` } });
+          const json = await res.json();
+          if (json.success) setDocuments((json.documents || []).map((d: any) => ({ id: d.id, name: d.name, doc_type: d.doc_type })));
+        } catch { /* attachments are optional */ }
+      }
     };
     check();
   }, [proposal]);
@@ -148,11 +162,11 @@ export default function SendEmailModal({ proposal, onClose }: Props) {
           'Content-Type': 'application/json',
           ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
         },
-        body: JSON.stringify({ to: to.trim(), subject: subject.trim(), body: body.trim() }),
+        body: JSON.stringify({ to: to.trim(), subject: subject.trim(), body: body.trim(), attachDocumentIds: attachIds }),
       });
       const json = await res.json();
       setResult(json.success
-        ? { ok: true, msg: `Email sent to ${json.to}` }
+        ? { ok: true, msg: `Email sent to ${json.to}${json.attachments ? ` (with ${json.attachments} attachment${json.attachments === 1 ? '' : 's'})` : ''}` }
         : { ok: false, msg: json.error || 'Failed to send email.' }
       );
     } catch {
@@ -317,6 +331,34 @@ export default function SendEmailModal({ proposal, onClose }: Props) {
                   className="w-full px-3 py-2 bg-gray-50 border-0 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition resize-none leading-relaxed"
                 />
               </div>
+
+              {/* Attachments: company documents / certificates */}
+              {documents.length > 0 && (
+                <div>
+                  <label className="text-xs font-semibold text-gray-600 mb-1.5 block">Attach documents (certificates, product attachments)</label>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                    {documents.map(doc => (
+                      <label key={doc.id} className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg cursor-pointer hover:bg-blue-50/40 transition">
+                        <input
+                          type="checkbox"
+                          checked={attachIds.includes(doc.id)}
+                          onChange={e => setAttachIds(prev => e.target.checked ? [...prev, doc.id] : prev.filter(id => id !== doc.id))}
+                          className="accent-blue-600"
+                        />
+                        <span className="flex-1 text-sm text-gray-700 truncate">{doc.name}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium shrink-0 ${
+                          doc.doc_type === 'certificate' ? 'bg-amber-50 text-amber-700' :
+                          doc.doc_type === 'client' ? 'bg-purple-50 text-purple-700' :
+                          'bg-blue-50 text-blue-700'
+                        }`}>
+                          {doc.doc_type === 'certificate' ? 'Certificate' : doc.doc_type === 'client' ? 'Client' : 'Product'}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">Uploaded in Settings → Documents.</p>
+                </div>
+              )}
 
               {/* Result */}
               {result && (

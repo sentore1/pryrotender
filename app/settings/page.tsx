@@ -35,7 +35,7 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'company' | 'proposal' | 'notifications' | 'email' | 'sidebar' | 'subscription' | 'employees' | 'pricing' | 'suppliers'>('company');
+  const [tab, setTab] = useState<'company' | 'proposal' | 'notifications' | 'email' | 'sidebar' | 'subscription' | 'employees' | 'pricing' | 'suppliers' | 'documents'>('company');
   const [cancelling, setCancelling] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -82,11 +82,11 @@ export default function SettingsPage() {
   const [pendingEmpId, setPendingEmpId]   = useState('');
 
   // ── Pricing Items ──────────────────────────────────────────
-  type PricingItem = { id?: string; name: string; description: string; unit: string; unit_price: string; currency: string; category: 'goods' | 'service'; margin_pct: string; _exists?: boolean };
+  type PricingItem = { id?: string; name: string; description: string; unit: string; unit_price: string; currency: string; category: string; margin_pct: string; _exists?: boolean };
   const blankItem = (): PricingItem => ({ name: '', description: '', unit: '', unit_price: '', currency: 'RWF', category: 'goods', margin_pct: '0' });
   const [pricingItems, setPricingItems]           = useState<PricingItem[]>([]);
   const [pricingLoaded, setPricingLoaded]         = useState(false);
-  const [pricingTab, setPricingTab]               = useState<'goods' | 'service'>('goods');
+  const [pricingTab, setPricingTab]               = useState<string>('goods');
   const [newItem, setNewItem]                     = useState<PricingItem>(blankItem());
   const [editingItem, setEditingItem]             = useState<PricingItem | null>(null);
   const [savingItem, setSavingItem]               = useState(false);
@@ -95,6 +95,22 @@ export default function SettingsPage() {
   const [xlsxGlobalMargin, setXlsxGlobalMargin]  = useState('0');
   const [xlsxSaving, setXlsxSaving]              = useState(false);
   const [pricingMsg, setPricingMsg]               = useState('');
+  // ── Pricing Categories (custom categories with default margin) ──
+  type PricingCategory = { id?: string; name: string; default_margin_pct: string };
+  const [pricingCategories, setPricingCategories] = useState<PricingCategory[]>([]);
+  const [newCategory, setNewCategory]             = useState<PricingCategory>({ name: '', default_margin_pct: '0' });
+  const [savingCategory, setSavingCategory]       = useState(false);
+  const [categoryMsg, setCategoryMsg]             = useState('');
+  // All selectable categories: built-ins + custom
+  const allCategories = ['goods', 'service', ...pricingCategories.map(c => c.name)];
+
+  // ── Company Documents (attachments / certificates) ──────────
+  type CompanyDocument = { id: string; name: string; doc_type: string; description?: string; file_url: string; file_name?: string; content_type?: string; created_at: string };
+  const [companyDocuments, setCompanyDocuments]   = useState<CompanyDocument[]>([]);
+  const [docsLoaded, setDocsLoaded]               = useState(false);
+  const [docUploading, setDocUploading]           = useState(false);
+  const [docForm, setDocForm]                     = useState({ name: '', doc_type: 'certificate', description: '' });
+  const [docsMsg, setDocsMsg]                     = useState('');
 
   // ── Suppliers ──────────────────────────────────────────────
   type Supplier = { id?: string; name: string; label: string; contact_email: string; whatsapp: string; notes: string };
@@ -110,11 +126,16 @@ export default function SettingsPage() {
   const [quoteItems, setQuoteItems]               = useState<QuoteRequestItem[]>([{ name: '', description: '', unit: '', qty: 1 }]);
   const [quoteTitle, setQuoteTitle]               = useState('');
   const [quoteSupplier, setQuoteSupplier]         = useState('');
+  const [quoteCategory, setQuoteCategory]         = useState('goods');
   const [creatingQuote, setCreatingQuote]         = useState(false);
   const [quoteLink, setQuoteLink]                 = useState('');
+  const [quoteId, setQuoteId]                     = useState('');
   const [showQuoteBuilder, setShowQuoteBuilder]   = useState(false);
+  const [sendingQuoteEmail, setSendingQuoteEmail] = useState(false);
+  const [quoteEmailMsg, setQuoteEmailMsg]         = useState('');
+  const [quoteEmailAttach, setQuoteEmailAttach]   = useState(true);
   // Submitted quotes inbox
-  type QuoteRequest = { id: string; token: string; title: string; items: any[]; status: string; response: any[] | null; response_notes: string | null; created_at: string; suppliers: any };
+  type QuoteRequest = { id: string; token: string; title: string; items: any[]; status: string; response: any[] | null; response_notes: string | null; created_at: string; supplier_name?: string | null; category?: string | null; suppliers: any };
   const [quoteRequests, setQuoteRequests]         = useState<QuoteRequest[]>([]);
   const [quotesLoaded, setQuotesLoaded]           = useState(false);
   const [expandedQuote, setExpandedQuote]         = useState<string | null>(null);
@@ -430,6 +451,129 @@ export default function SettingsPage() {
     if (data.success) setPricingItems(prev => prev.filter(p => p.id !== id));
   };
 
+  // ── Pricing categories (custom, with default margin) ──────────────────────
+  const loadPricingCategories = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    const res = await fetch('/api/pricing-categories', { headers: { Authorization: `Bearer ${session.access_token}` } });
+    const data = await res.json();
+    if (data.success) setPricingCategories((data.categories || []).map((c: any) => ({ id: c.id, name: c.name, default_margin_pct: String(c.default_margin_pct ?? 0) })));
+  };
+
+  const saveCategory = async (cat: PricingCategory) => {
+    if (!cat.name.trim()) return;
+    setSavingCategory(true); setCategoryMsg('');
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { setSavingCategory(false); return; }
+    const res = await fetch('/api/pricing-categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ id: cat.id, name: cat.name.trim(), default_margin_pct: Number(cat.default_margin_pct) || 0 }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      setPricingCategories(prev => {
+        const others = prev.filter(p => p.name !== data.category.name);
+        return [...others, { id: data.category.id, name: data.category.name, default_margin_pct: String(data.category.default_margin_pct) }];
+      });
+      setNewCategory({ name: '', default_margin_pct: '0' });
+      setCategoryMsg('✓ Category saved!');
+    } else {
+      setCategoryMsg(data.error || 'Save failed.');
+    }
+    setSavingCategory(false);
+    setTimeout(() => setCategoryMsg(''), 3000);
+  };
+
+  const deleteCategory = async (id: string, name: string) => {
+    if (!confirm(`Remove the "${name}" category? Items keep their prices but lose this category's default margin.`)) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    const res = await fetch(`/api/pricing-categories?id=${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } });
+    const data = await res.json();
+    if (data.success) {
+      setPricingCategories(prev => prev.filter(c => c.id !== id));
+      if (pricingTab === name) setPricingTab('goods');
+    }
+  };
+
+  // ── Company documents (attachments / certificates) ─────────────────────────
+  const loadCompanyDocuments = async () => {
+    if (docsLoaded) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    const res = await fetch('/api/company-documents', { headers: { Authorization: `Bearer ${session.access_token}` } });
+    const data = await res.json();
+    if (data.success) setCompanyDocuments(data.documents || []);
+    setDocsLoaded(true);
+  };
+
+  const uploadCompanyDocument = async (file: File) => {
+    setDocUploading(true); setDocsMsg('');
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `${userIdRef.current}/documents/${Date.now()}-${safeName}`;
+      const { error: upErr } = await supabase.storage.from('company-assets').upload(path, file, { upsert: true });
+      if (upErr) throw upErr;
+      const { data: urlData } = supabase.storage.from('company-assets').getPublicUrl(path);
+
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch('/api/company-documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({
+          name: docForm.name.trim() || file.name,
+          doc_type: docForm.doc_type,
+          description: docForm.description,
+          file_url: urlData.publicUrl,
+          file_name: file.name,
+          content_type: file.type,
+          storage_path: path,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCompanyDocuments(prev => [data.document, ...prev]);
+        setDocForm({ name: '', doc_type: docForm.doc_type, description: '' });
+        setDocsMsg('✓ Uploaded!');
+      } else {
+        setDocsMsg(data.error || 'Upload failed.');
+      }
+    } catch (e: any) {
+      setDocsMsg(e.message?.includes('Bucket') ? 'Storage bucket not found.' : e.message || 'Upload failed.');
+    }
+    setDocUploading(false);
+    setTimeout(() => setDocsMsg(''), 4000);
+  };
+
+  const deleteCompanyDocument = async (id: string) => {
+    if (!confirm('Remove this document?')) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    const res = await fetch(`/api/company-documents?id=${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } });
+    const data = await res.json();
+    if (data.success) setCompanyDocuments(prev => prev.filter(d => d.id !== id));
+  };
+
+  const sendQuoteEmail = async (requestId: string) => {
+    setSendingQuoteEmail(true); setQuoteEmailMsg('');
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { setSendingQuoteEmail(false); return; }
+    const res = await fetch('/api/supplier-quote/send-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ requestId, attachProductDocs: quoteEmailAttach }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      setQuoteEmailMsg(`✓ Email sent to ${data.to}${data.attachments ? ` with ${data.attachments} attachment${data.attachments === 1 ? '' : 's'}` : ''}`);
+    } else {
+      setQuoteEmailMsg(data.error || 'Failed to send email.');
+    }
+    setSendingQuoteEmail(false);
+    setTimeout(() => setQuoteEmailMsg(''), 6000);
+  };
+
   const handleXlsxFile = async (file: File) => {
     setXlsxParsing(true); setPricingMsg('');
     try {
@@ -589,11 +733,12 @@ export default function SettingsPage() {
     const res = await fetch('/api/supplier-quote/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ supplierId: suppId || null, title: quoteTitle || 'Price Quote Request', items: validItems }),
+      body: JSON.stringify({ supplierId: suppId || null, title: quoteTitle || 'Price Quote Request', category: quoteCategory, items: validItems }),
     });
     const data = await res.json();
     if (data.success) {
       setQuoteLink(data.url);
+      setQuoteId(data.id);
       setQuotesLoaded(false); // refresh inbox
     } else {
       setSupplierMsg(data.error || 'Failed to create link.');
@@ -601,31 +746,39 @@ export default function SettingsPage() {
     setCreatingQuote(false);
   };
 
-  const acceptQuote = async (id: string) => {
+  const acceptQuote = async (id: string, category?: string) => {
     setAcceptingQuote(id); setQuoteActionMsg('');
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { setAcceptingQuote(null); return; }
+    const cat = category || 'goods';
+    // Margin: use the input if set, otherwise the category's default
+    const explicitMargin = Number(acceptMargin);
+    const catDefault = Number(pricingCategories.find(c => c.name === cat)?.default_margin_pct) || 0;
+    const margin = Number.isFinite(explicitMargin) && explicitMargin > 0 ? explicitMargin : catDefault;
     const res = await fetch('/api/supplier-quote/list', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ id, action: 'accept', margin_pct: Number(acceptMargin) || 0 }),
+      body: JSON.stringify({ id, action: 'accept', margin_pct: margin, category: cat }),
     });
     const data = await res.json();
     if (data.success) {
       setQuoteRequests(prev => prev.map(q => q.id === id ? { ...q, status: 'accepted' } : q));
-      setQuoteActionMsg('✓ Accepted — items saved to your pricing catalogue!');
+      setQuoteActionMsg('✓ Accepted — items saved to your pricing catalogue! Go to My Proposals → Regenerate to update the tender with the new prices.');
       setPricingLoaded(false); // force reload next time pricing tab opens
     } else {
       setQuoteActionMsg(data.error || 'Failed to accept quote.');
     }
     setAcceptingQuote(null);
-    setTimeout(() => setQuoteActionMsg(''), 5000);
+    setTimeout(() => setQuoteActionMsg(''), 8000);
   };
 
-  // Lazy-load pricing items when the tab opens
-  useEffect(() => { if (tab === 'pricing') loadPricingItems(); }, [tab]);
-  // Lazy-load suppliers + quote inbox when the tab opens
-  useEffect(() => { if (tab === 'suppliers') { loadSuppliers(); loadQuoteRequests(); } }, [tab]);
+  // Lazy-load pricing items + categories when the tab opens
+  useEffect(() => { if (tab === 'pricing') { loadPricingItems(); loadPricingCategories(); } }, [tab]);
+  // Lazy-load company documents when the tab opens
+  useEffect(() => { if (tab === 'documents') loadCompanyDocuments(); }, [tab]);
+  // Lazy-load suppliers + quote inbox when the tab opens (categories needed
+  // for default margins on accept)
+  useEffect(() => { if (tab === 'suppliers') { loadSuppliers(); loadQuoteRequests(); loadPricingCategories(); } }, [tab]);
 
   if (loading) return <div className="min-h-screen bg-white flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-4 border-blue-600 border-t-transparent" /></div>;
 
@@ -640,7 +793,7 @@ export default function SettingsPage() {
         <h1 className="text-xl font-bold text-gray-900 mb-6">Settings</h1>
 
         <div className="flex flex-wrap gap-2 mb-6">
-          {(['company', 'proposal', 'notifications', 'email', 'sidebar', 'subscription', 'employees', 'pricing', 'suppliers'] as const).map(t => (
+          {(['company', 'proposal', 'notifications', 'email', 'sidebar', 'subscription', 'employees', 'pricing', 'suppliers', 'documents'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-4 py-2 text-sm font-semibold rounded-lg capitalize transition ${tab === t ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}>
               {t}
@@ -1281,14 +1434,49 @@ export default function SettingsPage() {
                 <p className="text-xs text-gray-400 mt-0.5">Add your products, goods, and services with unit prices. When generating a proposal, the system checks here first for pricing.</p>
               </div>
 
-              {/* Goods / Service sub-tabs */}
-              <div className="flex gap-2">
-                {(['goods', 'service'] as const).map(ct => (
-                  <button key={ct} onClick={() => setPricingTab(ct)}
-                    className={`px-4 py-1.5 text-sm rounded-lg font-medium capitalize transition ${pricingTab === ct ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
-                    {ct === 'goods' ? 'Products / Goods' : 'Services'}
-                  </button>
-                ))}
+              {/* Categories: built-ins + your custom categories, each with a default margin */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {allCategories.map(ct => (
+                    <button key={ct} onClick={() => setPricingTab(ct)}
+                      className={`px-3 py-1.5 text-sm rounded-lg font-medium capitalize transition ${pricingTab === ct ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+                      {ct === 'goods' ? 'Products / Goods' : ct === 'service' ? 'Services' : ct}
+                      {pricingCategories.find(c => c.name === ct) && (
+                        <span className="ml-1 text-[10px] opacity-75">+{pricingCategories.find(c => c.name === ct)!.default_margin_pct || 0}%</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Add / manage a custom category */}
+                <div className="border border-gray-200 rounded-lg p-3 space-y-2">
+                  <p className="text-xs font-semibold text-gray-600">Add Category (with default margin)</p>
+                  <div className="flex gap-2">
+                    <input type="text" value={newCategory.name} onChange={e => setNewCategory(c => ({ ...c, name: e.target.value }))}
+                      placeholder="e.g. IT Equipment, Furniture, Medical Supplies"
+                      className="flex-1 px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <input type="number" value={newCategory.default_margin_pct} onChange={e => setNewCategory(c => ({ ...c, default_margin_pct: e.target.value }))} min="0" step="0.1"
+                      placeholder="Margin %"
+                      className="w-24 px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <button onClick={() => saveCategory(newCategory)} disabled={!newCategory.name.trim() || savingCategory}
+                      className="px-3 py-1.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                      {savingCategory ? '...' : 'Add'}
+                    </button>
+                  </div>
+                  {categoryMsg && <p className={`text-xs font-medium ${categoryMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{categoryMsg}</p>}
+                  {pricingCategories.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {pricingCategories.map(cat => (
+                        <span key={cat.id} className="flex items-center gap-1 px-2 py-1 bg-blue-50 text-blue-700 text-xs rounded-full font-medium">
+                          {cat.name} · {cat.default_margin_pct || 0}%
+                          <button onClick={() => saveCategory({ ...cat, default_margin_pct: prompt(`Default margin % for ${cat.name}`, cat.default_margin_pct) || cat.default_margin_pct })} className="text-blue-400 hover:text-blue-700" title="Change margin">✎</button>
+                          {cat.id && <button onClick={() => deleteCategory(cat.id!, cat.name)} className="text-blue-400 hover:text-red-600" title="Remove category">×</button>}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-[11px] text-gray-400">When a supplier quote is accepted, its category&apos;s default margin is applied automatically. Items keep their own margin if set.</p>
+                </div>
               </div>
 
               {/* Excel drop zone */}
@@ -1323,8 +1511,12 @@ export default function SettingsPage() {
                     className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   <input type="number" value={newItem.unit_price} onChange={e => setNewItem(n => ({ ...n, unit_price: e.target.value }))} placeholder="Unit Price (RWF)" min="0" step="0.01"
                     className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                  <input type="number" value={newItem.margin_pct} onChange={e => setNewItem(n => ({ ...n, margin_pct: e.target.value }))} placeholder="Margin %" min="0" step="0.1"
+                  <input type="number" value={newItem.margin_pct} onChange={e => setNewItem(n => ({ ...n, margin_pct: e.target.value }))} placeholder="Margin % (blank = category default)" min="0" step="0.1"
                     className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <select value={newItem.category || pricingTab} onChange={e => setNewItem(n => ({ ...n, category: e.target.value }))}
+                    className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                    {allCategories.map(c => <option key={c} value={c}>{c === 'goods' ? 'Products / Goods' : c === 'service' ? 'Services' : c}</option>)}
+                  </select>
                   <select value={newItem.currency} onChange={e => setNewItem(n => ({ ...n, currency: e.target.value }))}
                     className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                     <option value="RWF">RWF</option>
@@ -1333,7 +1525,7 @@ export default function SettingsPage() {
                   </select>
                 </div>
                 <div className="flex gap-2 mt-2">
-                  <button onClick={() => newItem.name.trim() && saveItem({ ...newItem, category: pricingTab })}
+                  <button onClick={() => newItem.name.trim() && saveItem({ ...newItem, category: newItem.category || pricingTab })}
                     disabled={!newItem.name.trim() || savingItem}
                     className="flex-1 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition">
                     {savingItem ? 'Saving...' : '+ Add Item'}
@@ -1346,7 +1538,7 @@ export default function SettingsPage() {
 
             {/* Existing items list */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-3">
-              <h3 className="font-semibold text-gray-800 text-sm">{pricingTab === 'goods' ? 'Products / Goods' : 'Services'} ({pricingItems.filter(i => i.category === pricingTab).length})</h3>
+              <h3 className="font-semibold text-gray-800 text-sm">{pricingTab === 'goods' ? 'Products / Goods' : pricingTab === 'service' ? 'Services' : pricingTab} ({pricingItems.filter(i => i.category === pricingTab).length})</h3>
               {pricingItems.filter(i => i.category === pricingTab).length === 0 ? (
                 <p className="text-xs text-gray-400 text-center py-4">No {pricingTab} added yet. Add manually or import from Excel above.</p>
               ) : (
@@ -1370,6 +1562,10 @@ export default function SettingsPage() {
                                 className="px-2 py-1.5 border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
                               <input type="number" value={editingItem!.margin_pct} onChange={e => setEditingItem(prev => prev ? { ...prev, margin_pct: e.target.value } : prev)} placeholder="Margin %"
                                 className="px-2 py-1.5 border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                              <select value={editingItem!.category || 'goods'} onChange={e => setEditingItem(prev => prev ? { ...prev, category: e.target.value } : prev)}
+                                className="px-2 py-1.5 border border-gray-200 rounded text-sm bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                                {allCategories.map(c => <option key={c} value={c}>{c === 'goods' ? 'Products / Goods' : c === 'service' ? 'Services' : c}</option>)}
+                              </select>
                               <select value={editingItem!.currency} onChange={e => setEditingItem(prev => prev ? { ...prev, currency: e.target.value } : prev)}
                                 className="px-2 py-1.5 border border-gray-200 rounded text-sm bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
                                 <option value="RWF">RWF</option>
@@ -1593,6 +1789,17 @@ export default function SettingsPage() {
                   {suppliersData.map((s, i) => <option key={s.id || i} value={s.name}>{s.name}</option>)}
                 </select>
 
+                <select value={quoteCategory} onChange={e => setQuoteCategory(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  {allCategories.map(c => <option key={c} value={c}>Category: {c === 'goods' ? 'Products / Goods' : c === 'service' ? 'Services' : c}</option>)}
+                </select>
+                {quoteCategory !== 'goods' && quoteCategory !== 'service' && (
+                  <p className="text-[11px] text-gray-400 -mt-2">
+                    On accept, items go to the &quot;{quoteCategory}&quot; category with its default margin
+                    ({pricingCategories.find(c => c.name === quoteCategory)?.default_margin_pct || 0}%).
+                  </p>
+                )}
+
                 {/* Quote items */}
                 <div className="space-y-2">
                   {quoteItems.map((qi, i) => (
@@ -1635,6 +1842,20 @@ export default function SettingsPage() {
                           className="inline-block mt-1 text-xs text-blue-600 hover:text-blue-700 font-medium">Open in email →</a>
                       ) : null;
                     })()}
+                    {/* Send by Email (server-side, with product attachments) */}
+                    <div className="mt-2 space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => sendQuoteEmail(quoteId)} disabled={sendingQuoteEmail || !quoteId}
+                          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                          {sendingQuoteEmail ? 'Sending…' : '✉ Send by Email'}
+                        </button>
+                        <label className="flex items-center gap-1 text-[11px] text-gray-500">
+                          <input type="checkbox" checked={quoteEmailAttach} onChange={e => setQuoteEmailAttach(e.target.checked)} />
+                          attach product documents
+                        </label>
+                      </div>
+                      {quoteEmailMsg && <p className={`text-xs font-medium ${quoteEmailMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{quoteEmailMsg}</p>}
+                    </div>
                     {/* WhatsApp the link */}
                     {(() => {
                       const supp = suppliersData.find(s => s.name === quoteSupplier);
@@ -1663,7 +1884,11 @@ export default function SettingsPage() {
                           <p className="text-sm font-medium text-gray-800 truncate">{qr.title}</p>
                           <p className="text-xs text-gray-400">
                             {qr.suppliers?.name ? `→ ${qr.suppliers.name} · ` : ''}{qr.items?.length || 0} items · {new Date(qr.created_at).toLocaleDateString()}
+                            {qr.category && qr.category !== 'goods' ? ` · ${qr.category}` : ''}
                           </p>
+                          {qr.supplier_name && (
+                            <p className="text-xs text-green-700 font-medium mt-0.5">Submitted by: {qr.supplier_name}</p>
+                          )}
                           <span className={`inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full ${
                             qr.status === 'submitted' ? 'bg-green-100 text-green-700' :
                             qr.status === 'accepted' ? 'bg-blue-100 text-blue-700' :
@@ -1673,8 +1898,18 @@ export default function SettingsPage() {
                         </div>
                         <div className="flex gap-1.5 shrink-0">
                           {qr.status === 'submitted' && (
-                            <button onClick={() => setExpandedQuote(expandedQuote === qr.id ? null : qr.id)}
+                            <button onClick={() => {
+                              const cat = qr.category || 'goods';
+                              setExpandedQuote(expandedQuote === qr.id ? null : qr.id);
+                              setAcceptMargin(pricingCategories.find(c => c.name === cat)?.default_margin_pct || '0');
+                            }}
                               className="text-xs text-blue-600 hover:text-blue-700 px-2 py-1 rounded hover:bg-blue-50 border border-blue-200">View</button>
+                          )}
+                          {qr.status === 'pending' && qr.suppliers?.contact_email && (
+                            <button onClick={() => sendQuoteEmail(qr.id)} disabled={sendingQuoteEmail}
+                              className="text-xs text-blue-600 hover:text-blue-700 px-2 py-1 rounded hover:bg-blue-50 border border-blue-200">
+                              {sendingQuoteEmail ? '…' : '✉ Email'}
+                            </button>
                           )}
                           <button onClick={() => navigator.clipboard.writeText(`${window.location.origin}/supplier-quote/${qr.token}`)}
                             className="text-xs text-gray-500 hover:text-gray-700 px-2 py-1 rounded hover:bg-gray-50 border border-gray-200">Copy Link</button>
@@ -1701,19 +1936,115 @@ export default function SettingsPage() {
                           </table>
                           {qr.response_notes && <p className="text-xs text-gray-500 mt-1">Notes: {qr.response_notes}</p>}
 
-                          {/* Accept with margin */}
-                          <div className="flex items-center gap-2 mt-2 pt-2 border-t border-gray-100">
+                          {/* Accept with margin (category + its default applied) */}
+                          <div className="flex items-center gap-2 mt-2 pt-2 border-t border-gray-100 flex-wrap">
                             <label className="text-xs font-semibold text-gray-600">Margin %:</label>
                             <input type="number" value={acceptMargin} onChange={e => setAcceptMargin(e.target.value)} min="0" step="0.1"
                               className="w-20 px-2 py-1 border border-gray-200 rounded text-sm text-center focus:outline-none focus:ring-1 focus:ring-blue-500" />
-                            <button onClick={() => acceptQuote(qr.id)} disabled={acceptingQuote === qr.id}
-                              className="flex-1 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50">
+                            <span className="text-xs text-gray-400">
+                              → category &quot;{qr.category || 'goods'}&quot;{pricingCategories.find(c => c.name === (qr.category || 'goods')) ? ` (default ${pricingCategories.find(c => c.name === (qr.category || 'goods'))!.default_margin_pct || 0}%)` : ''}
+                            </span>
+                            <button onClick={() => acceptQuote(qr.id, qr.category || 'goods')} disabled={acceptingQuote === qr.id}
+                              className="flex-1 min-w-[200px] py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50">
                               {acceptingQuote === qr.id ? 'Accepting...' : '✓ Accept & Save to Catalogue'}
                             </button>
                           </div>
                           {quoteActionMsg && <p className="text-xs text-green-600 font-medium mt-1">{quoteActionMsg}</p>}
+                          {qr.status === 'submitted' && (
+                            <a href="/dashboard/proposals" className="inline-block text-xs text-blue-600 hover:text-blue-700 font-medium mt-1">
+                              → Go to My Proposals and click &quot;Regenerate&quot; to update the tender with the new prices
+                            </a>
+                          )}
                         </div>
                       )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════════════════════════════════════════ */}
+        {/* DOCUMENTS TAB — product attachments & certificates        */}
+        {/* ════════════════════════════════════════════════════════ */}
+        {tab === 'documents' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+              <div>
+                <h2 className="font-semibold text-gray-800">Company Documents &amp; Certificates</h2>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  Upload product attachments, certificates of completion, and client reference documents.
+                  They can be attached when you email a supplier quote or send a proposal to a client, and are
+                  listed as enclosures in generated proposals.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input type="text" value={docForm.name} onChange={e => setDocForm(d => ({ ...d, name: e.target.value }))}
+                    placeholder="Document name (e.g. Completion Certificate — World Bank Project)"
+                    className="sm:col-span-2 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <select value={docForm.doc_type} onChange={e => setDocForm(d => ({ ...d, doc_type: e.target.value }))}
+                    className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="certificate">Certificate of Completion</option>
+                    <option value="product">Product Attachment / Spec</option>
+                    <option value="client">Client Reference Document</option>
+                  </select>
+                </div>
+                <input type="text" value={docForm.description} onChange={e => setDocForm(d => ({ ...d, description: e.target.value }))}
+                  placeholder="Short description (optional) — shown to the AI and in email attachments"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <label className={`flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-6 cursor-pointer transition ${docUploading ? 'border-gray-300 bg-gray-50' : 'border-gray-200 hover:border-gray-400 hover:bg-gray-50'}`}>
+                  <input type="file" className="hidden" disabled={docUploading}
+                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx,.xls"
+                    onChange={e => { const f = e.target.files?.[0]; if (f) uploadCompanyDocument(f); e.target.value = ''; }} />
+                  {docUploading ? (
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="animate-spin rounded-full h-8 w-8 border-4 border-blue-600 border-t-transparent" />
+                      <p className="text-sm text-blue-600 font-medium">Uploading…</p>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-sm font-semibold text-gray-700">Upload document (PDF, Word, Excel, image)</p>
+                      <p className="text-xs text-gray-400 mt-1">Uploaded to your private company storage</p>
+                    </>
+                  )}
+                </label>
+                {docsMsg && <p className={`text-xs text-center font-medium ${docsMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{docsMsg}</p>}
+              </div>
+            </div>
+
+            {/* Documents list */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-3">
+              <h3 className="font-semibold text-gray-800 text-sm">Your Documents ({companyDocuments.length})</h3>
+              {companyDocuments.length === 0 ? (
+                <p className="text-xs text-gray-400 text-center py-4">No documents uploaded yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {companyDocuments.map((doc, i) => (
+                    <div key={doc.id || i} className="border border-gray-200 rounded-lg p-3 flex items-start justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-800 truncate">{doc.name}</p>
+                        <div className="flex flex-wrap gap-2 mt-1">
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                            doc.doc_type === 'certificate' ? 'bg-amber-50 text-amber-700' :
+                            doc.doc_type === 'client' ? 'bg-purple-50 text-purple-700' :
+                            'bg-blue-50 text-blue-700'
+                          }`}>
+                            {doc.doc_type === 'certificate' ? 'Certificate of Completion' : doc.doc_type === 'client' ? 'Client Document' : 'Product Attachment'}
+                          </span>
+                          {doc.file_name && <span className="text-xs text-gray-400">{doc.file_name}</span>}
+                          <span className="text-xs text-gray-400">{new Date(doc.created_at).toLocaleDateString()}</span>
+                        </div>
+                        {doc.description && <p className="text-xs text-gray-500 mt-1">{doc.description}</p>}
+                      </div>
+                      <div className="flex gap-1.5 shrink-0">
+                        <a href={doc.file_url} target="_blank" rel="noopener noreferrer"
+                          className="text-xs text-blue-600 hover:text-blue-700 px-2 py-1 rounded hover:bg-blue-50 border border-blue-200">View</a>
+                        <button onClick={() => deleteCompanyDocument(doc.id)}
+                          className="text-xs text-red-400 hover:text-red-600 px-2 py-1 rounded hover:bg-red-50 border border-red-100">Remove</button>
+                      </div>
                     </div>
                   ))}
                 </div>

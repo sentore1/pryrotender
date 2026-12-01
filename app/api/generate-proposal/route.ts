@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { generateProposal, extractMissingItems } from '@/lib/groq';
+import { loadCatalogueWithMargins, loadCompanyDocuments } from '@/lib/pricing-context';
 
 function supabaseWithToken(token: string) {
   return createClient(
@@ -61,11 +62,11 @@ export async function POST(request: NextRequest) {
               .single();
 
             if (profile) {
-              // Fetch pricing items to inject into the proposal
-              const { data: priceItems } = await client
-                .from('pricing_items')
-                .select('name,description,unit,unit_price,currency,category,margin_pct')
-                .eq('user_id', user.id);
+              // Fetch pricing items (category margins applied) + company documents
+              const [priceItems, companyDocs] = await Promise.all([
+                loadCatalogueWithMargins(client, user.id),
+                loadCompanyDocuments(client, user.id),
+              ]);
 
               enrichedCompanyInfo = {
                 name: profile.company_name,
@@ -79,7 +80,8 @@ export async function POST(request: NextRequest) {
                 bio: profile.company_bio,
                 requiredDocuments: profile.required_documents,
                 formerClients: profile.former_clients,
-                pricingItems: priceItems || [],
+                pricingItems: priceItems,
+                documents: companyDocs,
               };
             }
           }

@@ -370,7 +370,7 @@ ${bodyHtml}
   setTimeout(() => document.body.removeChild(iframe), 2000);
 }
 
-type Proposal = { id: string; tender_name: string; content: string; created_at: string };
+type Proposal = { id: string; tender_name: string; content: string; analysis?: string | null; created_at: string };
 
 // ── Extract contact emails from proposal content ──────────────────────────────
 function hasContactEmail(content: string): boolean {
@@ -390,6 +390,38 @@ export default function ProposalsPage() {
   const [selected, setSelected]   = useState<Proposal | null>(null);
   const [deleting, setDeleting]   = useState<string | null>(null);
   const [emailTarget, setEmailTarget] = useState<Proposal | null>(null);
+  const [regenerating, setRegenerating] = useState<string | null>(null);
+  const [regenMsg, setRegenMsg] = useState('');
+
+  // Re-run generation with the latest pricing catalogue (accepted supplier
+  // quotes, category margins) and update this proposal in place.
+  const regenerate = async (p: Proposal) => {
+    if (!confirm('Regenerate this proposal using your latest prices and margins?')) return;
+    setRegenerating(p.id); setRegenMsg('');
+    const { data: { session } } = await supabase.auth.getSession();
+    try {
+      const res = await fetch('/api/proposals/regenerate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({ proposalId: p.id }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setProposals(prev => prev.map(x => x.id === p.id ? { ...x, content: data.proposal } : x));
+        if (selected?.id === p.id) setSelected(s => s ? { ...s, content: data.proposal } : s);
+        setRegenMsg('✓ Proposal regenerated with your latest prices!');
+      } else {
+        setRegenMsg(data.error || 'Failed to regenerate.');
+      }
+    } catch {
+      setRegenMsg('Network error while regenerating.');
+    }
+    setRegenerating(null);
+    setTimeout(() => setRegenMsg(''), 6000);
+  };
 
   useEffect(() => {
     // Fetch directly from Supabase client-side — no cookie auth issues
@@ -399,7 +431,7 @@ export default function ProposalsPage() {
 
       const { data, error } = await supabase
         .from('proposals')
-        .select('id,tender_name,content,created_at')
+        .select('id,tender_name,content,analysis,created_at')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
 
@@ -443,6 +475,11 @@ export default function ProposalsPage() {
 
         {!loading && proposals.length > 0 && !selected && (
           <div className="space-y-3">
+            {regenMsg && (
+              <div className={`px-4 py-3 rounded-lg text-sm font-medium ${regenMsg.startsWith('✓') ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-600 border border-red-200'}`}>
+                {regenMsg}
+              </div>
+            )}
             {proposals.map(p => (
               <div key={p.id} className="bg-white shadow-[0_2px_12px_rgba(0,0,0,0.10)] rounded-[4px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:shadow-[0_4px_20px_rgba(0,0,0,0.15)] transition">
                 <div className="min-w-0">
@@ -456,6 +493,12 @@ export default function ProposalsPage() {
                     className="text-xs px-3 py-1.5 text-gray-800 font-semibold rounded hover:bg-gray-100 border border-gray-200">
                     View
                   </button>
+                  {p.analysis && (
+                    <button onClick={() => regenerate(p)} disabled={regenerating === p.id}
+                      className="text-xs px-3 py-1.5 text-blue-700 font-semibold rounded-lg hover:bg-blue-50 border border-blue-200 disabled:opacity-50" title="Regenerate with your latest catalogue prices and margins">
+                      {regenerating === p.id ? '⟳ Regenerating…' : '⟳ Regenerate'}
+                    </button>
+                  )}
                   {hasContactEmail(p.content) && (
                     <button onClick={() => setEmailTarget(p)}
                       className="text-xs px-3 py-1.5 text-gray-700 font-semibold rounded-lg hover:bg-gray-100 border border-gray-200 flex items-center gap-1.5">
@@ -493,6 +536,12 @@ export default function ProposalsPage() {
                   {new Date(selected.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </p>
               </div>              <div className="flex flex-wrap gap-2">
+                {selected.analysis && (
+                  <button onClick={() => regenerate(selected)} disabled={regenerating === selected.id}
+                    className="text-xs text-blue-700 font-semibold px-3 py-1.5 rounded-lg hover:bg-blue-50 border border-blue-200 disabled:opacity-50" title="Regenerate with your latest catalogue prices and margins">
+                    {regenerating === selected.id ? '⟳ Regenerating…' : '⟳ Regenerate with new prices'}
+                  </button>
+                )}
                 <button onClick={() => navigator.clipboard.writeText(selected.content)}
                   className="text-xs text-gray-500 hover:text-blue-600 px-2 py-1 rounded hover:bg-gray-50 border border-gray-200">
                   Copy
@@ -516,6 +565,11 @@ export default function ProposalsPage() {
                 </button>
               </div>
             </div>
+            {regenMsg && (
+              <div className={`px-4 py-3 rounded-lg text-sm font-medium ${regenMsg.startsWith('✓') ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-600 border border-red-200'}`}>
+                {regenMsg}
+              </div>
+            )}
             <MarkdownRenderer content={selected.content} />
           </div>
         )}

@@ -111,6 +111,10 @@ export default function SupplierQuotePage({ params }: { params: { token: string 
       setError(`Please enter a unit price for: ${missing.map(i => i.name).join(', ')}`);
       return;
     }
+    if (!supplierName.trim()) {
+      setError('Please enter your company / name so the requesting company knows who submitted the prices.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -235,7 +239,7 @@ export default function SupplierQuotePage({ params }: { params: { token: string 
           {/* Supplier name */}
           <div className="bg-white border border-gray-200 rounded-xl p-6 mb-4 shadow-sm">
             <label className="text-xs font-semibold text-gray-600 block mb-1 uppercase tracking-wide">
-              Your Company / Name <span className="text-gray-400 font-normal">(optional)</span>
+              Your Company / Name
             </label>
             <input
               type="text"

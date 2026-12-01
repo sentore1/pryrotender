@@ -91,6 +91,7 @@ export async function POST(request: NextRequest) {
         status: 'submitted',
         response: items,
         response_notes: notes || null,
+        supplier_name: supplierName?.trim() || null,
         responded_at: new Date().toISOString(),
       })
       .eq('token', token);
@@ -100,9 +101,74 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Failed to save response' }, { status: 500 });
     }
 
+    // Notify the requesting company by email (non-blocking — never fail the submission)
+    try {
+      await notifyOwnerSubmitted(supabase, token, supplierName?.trim() || 'A supplier', items.length);
+    } catch (notifyErr) {
+      console.error('Failed to notify owner of quote submission:', notifyErr);
+    }
+
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error('supplier-quote submit error:', err);
     return NextResponse.json({ success: false, error: 'Server error' }, { status: 500 });
+  }
+}
+
+/** Email the quote request owner that their supplier submitted prices. */
+async function notifyOwnerSubmitted(supabase: any, token: string, supplierName: string, itemCount: number) {
+  // Re-read the row with owner context
+  const { data: qr } = await supabase
+    .from('supplier_quote_requests')
+    .select('id, user_id, title')
+    .eq('token', token)
+    .single();
+  if (!qr) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('company_name, company_email, email')
+    .eq('id', qr.user_id)
+    .single();
+
+  // Recipient: preferred notification email → company email → auth email
+  const { data: notif } = await supabase
+    .from('notification_preferences')
+    .select('notification_email')
+    .eq('user_id', qr.user_id)
+    .maybeSingle();
+
+  const to = notif?.notification_email || profile?.company_email || profile?.email;
+  if (!to) return;
+
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://tender.pryro.com';
+  const settingsUrl = `${appUrl}/settings`;
+  const subject = `✅ ${supplierName} submitted prices — ${qr.title || 'Quote request'}`;
+  const html =
+    '<div style="font-family:Arial,sans-serif;color:#333;max-width:560px;margin:auto;">' +
+    `<h2 style="color:#16a34a;margin-bottom:8px;">Supplier quote received</h2>` +
+    `<p><strong>${supplierName}</strong> submitted prices for <strong>${qr.title || 'your quote request'}</strong> (${itemCount} item${itemCount === 1 ? '' : 's'}).</p>` +
+    `<p>Open <a href="${settingsUrl}">Settings → Suppliers</a> to review the prices, add your margin, and save the items to your pricing catalogue.</p>` +
+    '<p style="color:#888;font-size:12px;margin-top:24px;">PryroTender</p>' +
+    '</div>';
+  const text = `${supplierName} submitted prices for ${qr.title || 'your quote request'} (${itemCount} items). Open ${settingsUrl} to review, add your margin, and save to your catalogue.`;
+
+  // Prefer the owner's own email settings (sends from their address)
+  const { data: settings } = await supabase
+    .from('email_settings')
+    .select('*')
+    .eq('user_id', qr.user_id)
+    .maybeSingle();
+
+  if (settings?.smtp_user && settings?.smtp_password) {
+    const { sendUserEmail } = await import('@/lib/mail');
+    await sendUserEmail(settings, { to, subject, html, text });
+    return;
+  }
+
+  // Fallback: system Gmail transport (only if configured)
+  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+    const { sendEmail } = await import('@/lib/mail');
+    await sendEmail({ to, subject, html });
   }
 }

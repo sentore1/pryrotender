@@ -34,9 +34,11 @@ export type EmailConfig = {
  * and send a message. We create a fresh transporter per call because every user
  * has different credentials (the shared system transporter above can't serve them).
  */
+export type EmailAttachment = { filename: string; content: Buffer; contentType?: string };
+
 export async function sendUserEmail(
   config: EmailConfig,
-  message: { to: string; subject: string; html?: string; text?: string },
+  message: { to: string; subject: string; html?: string; text?: string; attachments?: EmailAttachment[] },
 ) {
   const isGmail = config.provider === 'gmail';
   const host = isGmail ? 'smtp.gmail.com' : (config.smtp_host || '').trim();
@@ -60,7 +62,29 @@ export async function sendUserEmail(
     subject: message.subject,
     html: message.html,
     text: message.text,
+    attachments: (message.attachments || []).map(a => ({
+      filename: a.filename,
+      content: a.content,
+      contentType: a.contentType,
+    })),
   });
+}
+
+/** Download a file from a public URL into a nodemailer attachment (Buffer). */
+export async function urlToAttachment(url: string, fallbackName = 'attachment'): Promise<EmailAttachment | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    const name = decodeURIComponent(url.split('/').pop() || fallbackName);
+    return {
+      filename: name.includes('.') ? name : `${name}.pdf`,
+      content: buf,
+      contentType: res.headers.get('content-type') || undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
