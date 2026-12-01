@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import Image from 'next/image';
 
 interface QuoteItem {
@@ -35,8 +35,8 @@ interface QuoteRequest {
   status: string;
 }
 
-export default function SupplierQuotePage({ params }: { params: { token: string } }) {
-  const { token } = params;
+export default function SupplierQuotePage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = use(params);
 
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
