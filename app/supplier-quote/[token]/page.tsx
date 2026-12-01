@@ -209,10 +209,10 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
               )}
               <div className="flex flex-wrap gap-3 mt-1">
                 {company?.company_phone && (
-                  <span className="text-xs text-gray-500">📞 {company.company_phone}</span>
+                  <span className="text-xs text-gray-500">{company.company_phone}</span>
                 )}
                 {company?.company_email && (
-                  <span className="text-xs text-gray-500">✉ {company.company_email}</span>
+                  <span className="text-xs text-gray-500">{company.company_email}</span>
                 )}
               </div>
             </div>
@@ -226,7 +226,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
         {/* Title */}
         <div className="bg-white border border-gray-200 rounded-xl p-6 mb-6 shadow-sm">
           <h1 className="text-lg font-bold text-gray-900 mb-1">
-            📋 {quoteRequest?.title || 'Price Quotation Request'}
+            {quoteRequest?.title || 'Price Quotation Request'}
           </h1>
           <p className="text-sm text-gray-500">
             We would like to know if you carry the following items and their current prices.
@@ -246,7 +246,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
               value={supplierName}
               onChange={e => setSupplierName(e.target.value)}
               placeholder="e.g. ABC Supplies Ltd"
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-gray-400"
             />
           </div>
 
@@ -285,7 +285,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
                           min="1"
                           value={item.qty}
                           onChange={e => updateItem(idx, 'qty', Number(e.target.value))}
-                          className="w-16 text-center px-2 py-1 border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                          className="w-16 text-center px-2 py-1 border border-gray-200 rounded text-sm focus:outline-none focus:border-gray-400"
                         />
                       </td>
                       <td className="px-4 py-3">
@@ -296,7 +296,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
                           value={item.unit_price}
                           onChange={e => updateItem(idx, 'unit_price', e.target.value)}
                           placeholder="0"
-                          className="w-full text-right px-2 py-1 border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                          className="w-full text-right px-2 py-1 border border-gray-200 rounded text-sm focus:outline-none focus:border-gray-400"
                           required
                         />
                       </td>
@@ -336,7 +336,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
                       <input
                         type="number" min="1" value={item.qty}
                         onChange={e => updateItem(idx, 'qty', Number(e.target.value))}
-                        className="w-full px-2 py-1.5 border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        className="w-full px-2 py-1.5 border border-gray-200 rounded text-sm focus:outline-none focus:border-gray-400"
                       />
                     </div>
                     <div>
@@ -345,7 +345,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
                         type="number" min="0" step="0.01" value={item.unit_price}
                         onChange={e => updateItem(idx, 'unit_price', e.target.value)}
                         placeholder="0"
-                        className="w-full px-2 py-1.5 border border-gray-200 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        className="w-full px-2 py-1.5 border border-gray-200 rounded text-sm focus:outline-none focus:border-gray-400"
                         required
                       />
                     </div>
@@ -376,7 +376,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
               onChange={e => setNotes(e.target.value)}
               rows={3}
               placeholder="e.g. Prices valid for 30 days, delivery in 5 business days..."
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-gray-400 resize-none"
             />
           </div>
 
@@ -395,7 +395,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
           </button>
 
           <p className="text-center text-xs text-gray-400 mt-3">
-            By submitting you confirm that the prices above are accurate and current.
+            By submitting you confirm that the prices above are accurate and current.pryro.com
           </p>
         </form>
       </div>
