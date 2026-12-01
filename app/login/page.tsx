@@ -24,6 +24,32 @@ function AuthForm() {
 
   useEffect(() => { document.cookie = 'sb-access-token=; path=/; max-age=0'; }, []);
 
+  // Handle OAuth hash fragment redirect (implicit flow fallback)
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.includes('access_token=')) return;
+    // Let Supabase parse the hash and establish the session
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (session?.access_token) {
+        document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=604800`;
+        // Ensure profile exists (first Google sign-in)
+        const { data: existing } = await supabase.from('profiles').select('id,role').eq('id', session.user.id).single();
+        if (!existing) {
+          await supabase.from('profiles').insert({
+            id: session.user.id,
+            email: session.user.email,
+            company_name: session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'My Company',
+            subscription_status: 'inactive',
+            role: 'user',
+          });
+          router.replace('/dashboard');
+        } else {
+          router.replace(existing.role === 'admin' ? '/admin' : '/dashboard');
+        }
+      }
+    });
+  }, []);
+
   const showToast = (msg: string, type: 'info' | 'error' | 'success' = 'info') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3000);
