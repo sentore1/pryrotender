@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const origin = process.env.NEXT_PUBLIC_APP_URL || 'https://tender.pryro.com';
   const code = searchParams.get('code');
   const next = searchParams.get('next') ?? '/dashboard';
 
@@ -18,8 +19,8 @@ export async function GET(request: NextRequest) {
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error || !data.session) {
-    console.error('Auth callback error:', error?.message);
-    return NextResponse.redirect(`${origin}/login?error=auth_failed`);
+    console.error('Auth callback error:', error?.message, error?.status, 'code:', code?.slice(0, 20));
+    return NextResponse.redirect(`${origin}/login?error=auth_failed&reason=${encodeURIComponent(error?.message || 'no_session')}`);
   }
 
   // Set the session cookie
