@@ -1,22 +1,52 @@
-'use client';
+﻿'use client';
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import Image from 'next/image';
 import Link from 'next/link';
 import OnboardingTour from '@/components/OnboardingTour';
 import AnalyticsTracker from '@/components/AnalyticsTracker';
 
 const DEFAULT_NAV_ITEMS = [
-  { label: 'All Tenders', cat: '' },
-  { label: 'IT & Technology', cat: 'IT Technology Software' },
-  { label: 'Construction', cat: 'Construction Infrastructure Building' },
-  { label: 'Medical', cat: 'Medical Healthcare Hospital' },
-  { label: 'Consultancy', cat: 'Consultancy Consulting Services' },
-  { label: 'Goods & Supply', cat: 'Goods Supply Equipment' },
-  { label: 'software', cat: 'software' },
+  { label: 'All Tenders',    cat: '',                                   count: 264, icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+  ) },
+  { label: 'IT & Technology', cat: 'IT Technology Software',            count: 84,  icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+  ) },
+  { label: 'Construction',   cat: 'Construction Infrastructure Building', count: 52, icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M2 20h20M4 20V10l8-7 8 7v10M9 20v-5h6v5"/></svg>
+  ) },
+  { label: 'Medical',        cat: 'Medical Healthcare Hospital',         count: 31, icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 2a4 4 0 014 4v1h1a4 4 0 010 8h-1v1a4 4 0 01-8 0v-1H7a4 4 0 010-8h1V6a4 4 0 014-4z"/><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v8M8 12h8"/></svg>
+  ) },
+  { label: 'Consultancy',    cat: 'Consultancy Consulting Services',     count: 44, icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path strokeLinecap="round" strokeLinejoin="round" d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>
+  ) },
+  { label: 'Goods & Supply', cat: 'Goods Supply Equipment',             count: 35, icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
+  ) },
+  { label: 'Software',       cat: 'software',                           count: 18, icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+  ) },
 ];
 
+const TOOL_ITEMS = [
+  { label: 'Tender Feed',      href: '/dashboard',              icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10l6 6v8a2 2 0 01-2 2z"/><polyline points="17 2 17 8 23 8"/></svg>
+  ) },
+  { label: 'Analyse Tender',   href: '/dashboard/analyse',      icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+  ) },
+  { label: 'My Proposals',     href: '/dashboard/proposals',    icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+  ) },
+  { label: 'Form Filler',      href: '/dashboard/form-filler',  icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+  ) },
+  { label: 'Custom Proposal',  href: '/dashboard?custom=1',     icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+  ) },
+];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -31,31 +61,42 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [profile, setProfile] = useState<any>(null);
   const [activeNav, setActiveNav] = useState('');
-  const [navItems, setNavItems] = useState(DEFAULT_NAV_ITEMS);
+  const [navItems, setNavItems] = useState<typeof DEFAULT_NAV_ITEMS>(DEFAULT_NAV_ITEMS);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (!data.user) { router.push('/login'); return; }
-      supabase.from('profiles').select('*').eq('id', data.user.id).single().then(({ data: p }) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
+      if (!session) { router.push('/login'); return; }
+      document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=604800`;
+      setAuthChecked(true);
+      supabase.from('profiles').select('*').eq('id', session.user.id).single().then(({ data: p }) => {
         setProfile(p);
         if (p?.sidebar_categories?.length) {
           const custom = p.sidebar_categories as string[];
           const items = custom.map((cat: string) => {
             const found = DEFAULT_NAV_ITEMS.find(n => n.cat === cat);
-            return found || { label: cat, cat };
+            return found || { label: cat, cat, count: 0, icon: null };
           });
-          setNavItems([DEFAULT_NAV_ITEMS[0], ...items]);
+          setNavItems([DEFAULT_NAV_ITEMS[0], ...items] as typeof DEFAULT_NAV_ITEMS);
         }
       });
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (session?.access_token) {
-        document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=604800`;
-      }
-    });
     return () => subscription.unsubscribe();
+  }, []);
+
+  // ⌘K / Ctrl+K global shortcut → focus search input
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const el = document.getElementById('globalSearchInput') as HTMLInputElement | null;
+        if (el) { el.focus(); el.select(); }
+      }
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
   }, []);
 
   const handleLogout = async () => {
@@ -76,180 +117,222 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     router.push('/dashboard?' + url.searchParams.toString());
   };
 
-  const isActive = (href: string) => pathname === href;
+  const isToolActive = (href: string) => {
+    if (href === '/dashboard') return pathname === '/dashboard';
+    return pathname === href || pathname.startsWith(href + '/');
+  };
 
-  const SidebarContent = () => (
-    <div className="flex flex-col h-full">
-      {/* Logo */}
-      <div className="px-5 pt-5 pb-4 flex items-center justify-between shrink-0">
-        <Image src="/logo.png" alt="PryroTender" width={72} height={22} className="object-contain" priority />
-        <button onClick={() => setSidebarOpen(false)} className="md:hidden text-gray-400 hover:text-gray-600 text-lg leading-none">✕</button>
+  const NavRailContent = () => (
+    <div className="flex flex-col h-full gap-3">
+      {/* Brand Header Tile */}
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] px-3.5 py-3 flex items-center justify-between shrink-0" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+        <Link href="/dashboard" className="flex items-center gap-2.5 group">
+          <img src="/logo.png" alt="pryro" className="h-6 w-auto object-contain transition-opacity group-hover:opacity-80" />
+          <span className="font-bold text-[17px] tracking-[-0.03em] text-[#94A3B8]">pryro tender</span>
+        </Link>
+        <button
+          onClick={() => {
+            const el = document.getElementById('globalSearchInput') as HTMLInputElement | null;
+            if (el) { el.focus(); el.select(); }
+          }}
+          className="flex items-center gap-1.5 text-[11px] font-mono text-[#475569] bg-[#F5F7FA] hover:bg-[#F1F5F9] border border-[#E2E8F0] px-2 py-1 rounded-lg transition cursor-pointer"
+        >
+          <span>⌘K</span>
+        </button>
       </div>
 
-      {/* Nav */}
-      <nav className="flex-1 px-3 overflow-y-auto">
-        {/* Category section */}
-        <p className="px-3 mb-2 text-[10px] font-semibold tracking-widest text-gray-400 uppercase">Categories</p>
-        <div className="space-y-0.5 mb-4">
-          {navItems.map((item, idx) => {
-            const active = activeNav === item.cat;
-            return (
-              <button
-                key={item.cat}
-                onClick={() => handleNavClick(item.cat)}
-                data-tour={idx === 0 ? 'nav-tenders' : undefined}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-                  active
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${active ? 'bg-white' : 'bg-gray-300'}`} />
-                {item.label}
-              </button>
-            );
-          })}
+      {/* Nav Module Tile */}
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-3 flex-1 flex flex-col justify-between overflow-y-auto" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+        <div>
+          {/* Categories */}
+          <div className="mb-4">
+            <div className="px-2.5 mb-2 flex items-center justify-between">
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">Categories</span>
+              <span className="font-mono text-[10.5px] text-[#94A3B8]">264</span>
+            </div>
+            <nav className="space-y-0.5">
+              {navItems.map((item, idx) => {
+                const active = activeNav === item.cat && pathname === '/dashboard';
+                return (
+                  <button
+                    key={item.cat}
+                    data-tour={idx === 0 ? 'nav-tenders' : undefined}
+                    onClick={() => handleNavClick(item.cat)}
+                    className={`relative w-full flex items-center justify-between px-2.5 py-2 rounded-2xl text-[13px] transition-all ${
+                      active
+                        ? 'bg-[#F1F5F9] text-[#0F172A] font-semibold'
+                        : 'text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA] font-medium'
+                    }`}
+                  >
+                    {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#0066FF]" />}
+                    <span className={`flex items-center gap-2.5 truncate pl-1 ${active ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                      {'icon' in item ? (item as any).icon : null}
+                      <span className={active ? 'text-[#0F172A]' : 'text-[#475569]'}>{item.label}</span>
+                    </span>
+                    <span className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md tabular-nums shrink-0 ${
+                      active ? 'bg-white text-[#0F172A] border border-[#E2E8F0] font-semibold' : 'text-[#94A3B8]'
+                    }`}>
+                      {item.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="h-px bg-[#E2E8F0] my-3" />
+
+          {/* Tools */}
+          <div>
+            <div className="px-2.5 mb-2">
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">Tools</span>
+            </div>
+            <nav className="space-y-0.5">
+              {TOOL_ITEMS.map(tool => {
+                const active = isToolActive(tool.href);
+                return (
+                  <Link
+                    key={tool.label}
+                    data-tour={tool.label === 'Analyse Tender' ? 'nav-analyse' : tool.label === 'My Proposals' ? 'nav-proposals' : tool.label === 'Form Filler' ? 'nav-form-filler' : tool.label === 'Custom Proposal' ? 'nav-custom' : undefined}
+                    href={tool.href}
+                    onClick={() => setSidebarOpen(false)}
+                    className={`relative w-full flex items-center gap-2.5 px-2.5 py-2 rounded-2xl text-[13px] transition-all ${
+                      active
+                        ? 'bg-[#F1F5F9] text-[#0F172A] font-semibold'
+                        : 'text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA] font-medium'
+                    }`}
+                  >
+                    {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#0066FF]" />}
+                    <span className={`pl-1 shrink-0 ${active ? 'text-[#475569]' : 'text-[#94A3B8]'}`}>
+                      {tool.icon}
+                    </span>
+                    <span className="truncate">{tool.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
         </div>
 
-        {/* Tools section */}
-        <p className="px-3 mb-2 text-[10px] font-semibold tracking-widest text-gray-400 uppercase">Tools</p>
-        <div className="space-y-0.5">
-          <Link href="/dashboard/analyse" onClick={() => setSidebarOpen(false)}
-            data-tour="nav-analyse" data-track="nav: Analyse Tender"
-            className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all ${isActive('/dashboard/analyse') ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}>
-            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-              <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
-            </svg>
-            Analyse Tender
-          </Link>
-          <Link href="/dashboard/proposals" onClick={() => setSidebarOpen(false)}
-            data-tour="nav-proposals" data-track="nav: My Proposals"
-            className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all ${isActive('/dashboard/proposals') ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}>
-            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
-            </svg>
-            My Proposals
-          </Link>
-          <Link href="/dashboard/form-filler" onClick={() => setSidebarOpen(false)}
-            data-tour="nav-form-filler" data-track="nav: Form Filler"
-            className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all ${isActive('/dashboard/form-filler') ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}>
-            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="9" y="2" width="6" height="4" rx="1"/><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>
-            </svg>
-            Form Filler
-          </Link>
-          <Link href="/dashboard?custom=1" onClick={() => setSidebarOpen(false)}
-            data-tour="nav-custom" data-track="nav: Custom Proposal"
-            className="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all text-gray-600 hover:bg-gray-50 hover:text-gray-900">
-            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-            </svg>
-            Custom Proposal
-          </Link>
+        {/* RPPA Sync Footer */}
+        <div className="mt-4 pt-3 border-t border-[#E2E8F0] px-2">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-medium text-[#475569] flex items-center gap-1.5">
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-[#0066FF]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.49m-8.48-.01a6 6 0 010-8.49m11.31-2.82a10 10 0 010 14.14m-14.14 0a10 10 0 010-14.14"/>
+              </svg>
+              RPPA &amp; Media Sync
+            </span>
+            <span className="font-mono text-[#94A3B8] tabular-nums">16:30</span>
+          </div>
         </div>
-      </nav>
+      </div>
 
-      {/* Profile widget */}
+      {/* Profile / Workspace Tile */}
       {profile && (
-        <div className="px-3 py-3 border-t border-gray-100 shrink-0 relative">
+        <div className="relative shrink-0">
           {profileOpen && (
-            <div className="absolute bottom-full left-3 right-3 mb-2 bg-white rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.14)] border border-gray-100 p-3 z-50">
-              <div className="flex items-center gap-2.5 mb-3">
-                <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
-                  {(profile.company_name || profile.email || '?')[0].toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-gray-900 truncate">{profile.company_name || 'My Company'}</p>
-                  <p className="text-[11px] text-gray-400 truncate">{profile.email}</p>
-                </div>
+            <div
+              className="absolute bottom-full left-0 right-0 mb-2 bg-white rounded-2xl border border-[#E2E8F0] p-1.5 z-40"
+              style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.08), 0 2px 6px -1px rgba(15,23,42,0.04)' }}
+            >
+              <div className="px-2.5 py-1.5 border-b border-[#E2E8F0] mb-1">
+                <p className="text-[11px] font-semibold text-[#0F172A]">{profile.company_name || 'My Company'}</p>
+                <p className="font-mono text-[10.5px] text-[#475569]">{profile.email}</p>
               </div>
-              <span className={`inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-full mb-3 ${
-                profile.role === 'admin' ? 'bg-red-100 text-red-600' :
-                profile.subscription_status === 'active' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-600'
-              }`}>
-                <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${
-                  profile.role === 'admin' ? 'bg-red-500' :
-                  profile.subscription_status === 'active' ? 'bg-green-500' : 'bg-orange-500'
-                }`} />
-                {profile.role === 'admin' ? 'Admin' : profile.subscription_status === 'active' ? 'Active' : 'Inactive'}
-              </span>
-              <div className="flex flex-col gap-0.5">
-                <Link href="/settings" onClick={() => setProfileOpen(false)}
-                  className="flex items-center gap-2 px-2.5 py-2 text-xs text-gray-600 hover:bg-gray-50 rounded-lg">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="3"/>
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-                  </svg>
-                  Settings
-                </Link>
-                <button onClick={handleLogout}
-                  className="flex items-center gap-2 px-2.5 py-2 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg w-full">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-                  </svg>
-                  Logout
-                </button>
-              </div>
+              <Link href="/settings" onClick={() => setProfileOpen(false)}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-2xl text-[12px] font-medium text-[#0F172A] hover:bg-[#EFF6FF] hover:text-[#0066FF] transition">
+                Settings
+              </Link>
+              <button onClick={handleLogout}
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-2xl text-[12px] font-medium text-[#0F172A] hover:bg-red-50 hover:text-red-600 transition">
+                Logout
+              </button>
             </div>
           )}
-          <div
-            onClick={() => setProfileOpen(o => !o)}
+          <button
             data-tour="profile-widget"
-            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors border border-gray-100"
+            onClick={() => setProfileOpen(o => !o)}
+            className="w-full bg-white rounded-2xl border border-[#E2E8F0] hover:border-[#CBD5E1] hover:bg-[#F5F7FA] px-3.5 py-3 flex items-center justify-between text-left transition"
+            style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}
           >
-            <div className="w-7 h-7 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
-              {(profile.company_name || profile.email || '?')[0].toUpperCase()}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-[#0066FF] text-white font-bold text-xs flex items-center justify-center shrink-0">
+                {(profile.company_name || profile.email || '?')[0].toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-[13px] text-[#0F172A] truncate leading-tight">
+                  {profile.company_name || 'My Company'}
+                </p>
+                <p className="text-[11px] text-[#475569] truncate mt-0.5">
+                  {profile.subscription_status === 'active' ? 'Pro' : 'Free'} · Kigali, RW
+                </p>
+              </div>
             </div>
-            <p className="text-xs font-medium text-gray-700 truncate flex-1">{profile.company_name || profile.email}</p>
-            <span className="text-gray-400 text-sm leading-none tracking-widest">···</span>
-          </div>
+            <span className="text-[#94A3B8] text-sm shrink-0 tracking-widest">···</span>
+          </button>
         </div>
       )}
     </div>
   );
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F5F7FA]">
+        <div className="animate-spin rounded-full h-8 w-8 border-4 border-[#0066FF] border-t-transparent" />
+      </div>
+    );
+  }
+
   return (
     <>
       <AnalyticsTracker userId={profile?.id ?? null} isAdmin={profile?.role === 'admin'} />
-      <div className="flex h-screen overflow-hidden" style={{ background: '#f0f2f5' }}>
+      <div
+        className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col"
+        style={{ background: '#F5F7FA', color: '#0F172A', fontFamily: 'Inter, system-ui, -apple-system, sans-serif' }}
+      >
+        {/* Mobile Header */}
+        <div className="lg:hidden bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between sticky top-0 z-30">
+          <div className="flex items-center gap-2.5">
+            <img src="/logo.png" alt="pryro" className="h-5 w-auto object-contain" />
+            <span className="font-bold text-[16px] tracking-[-0.03em] text-[#94A3B8]">pryro tender</span>
+          </div>
+          <button onClick={() => setSidebarOpen(o => !o)} className="p-2 rounded-2xl border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA] transition">
+            ☰
+          </button>
+        </div>
 
-        {/* Desktop sidebar */}
-        <aside className="hidden md:flex w-56 flex-col shrink-0 bg-white border-r border-gray-100 shadow-sm">
-          <SidebarContent />
-        </aside>
-
-        {/* Mobile overlay */}
+        {/* Mobile Sidebar Overlay */}
         {sidebarOpen && (
-          <div className="fixed inset-0 z-40 md:hidden">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setSidebarOpen(false)} />
-            <aside className="absolute left-0 top-0 h-full w-64 bg-white flex flex-col shadow-2xl z-50">
-              <SidebarContent />
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <div className="absolute inset-0 bg-[#0F172A]/25 backdrop-blur-[1px]" onClick={() => setSidebarOpen(false)} />
+            <aside className="absolute left-0 top-0 h-full w-72 bg-[#F5F7FA] p-3 flex flex-col gap-3 shadow-2xl z-50 overflow-y-auto">
+              <NavRailContent />
             </aside>
           </div>
         )}
 
-        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-          {/* Mobile topbar */}
-          <div className="md:hidden flex items-center gap-3 px-4 py-3 bg-white border-b border-gray-100 shadow-sm">
-            <button onClick={() => setSidebarOpen(true)} className="text-gray-600 text-xl leading-none">☰</button>
-            <Image src="/logo.png" alt="PryroTender" width={80} height={24} className="object-contain" />
-          </div>
+        {/* Main Bento Grid */}
+        <div className="flex-1 max-w-[1800px] w-full mx-auto p-3 grid grid-cols-1 lg:grid-cols-[256px_1fr] gap-3 lg:h-full overflow-y-auto lg:overflow-hidden">
+          {/* Left Nav Rail — desktop only */}
+          <aside className="hidden lg:flex flex-col gap-3 h-full overflow-y-auto shrink-0">
+            <NavRailContent />
+          </aside>
 
-          {/* Subscription banner */}
-          {profile && profile.role !== 'admin' && profile.subscription_status !== 'active' && (
-            <div className="flex items-center justify-between gap-2 px-5 py-2.5 bg-amber-50 border-b border-amber-200">
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+          {/* Right content column */}
+          <div className="flex flex-col gap-3 lg:h-full lg:overflow-hidden min-w-0">
+            {/* Subscription Banner */}
+            {profile && profile.role !== 'admin' && profile.subscription_status !== 'active' && (
+              <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-2xl shrink-0">
                 <p className="text-xs text-amber-800 font-medium">Your subscription is inactive. Upgrade to access all tenders.</p>
+                <Link href="/register?plan=monthly"
+                  className="text-xs font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] px-3 py-1.5 rounded-2xl shrink-0 transition-colors">
+                  Subscribe Now
+                </Link>
               </div>
-              <Link href="/register?plan=monthly" data-track="banner: Subscribe Now"
-                className="text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg shrink-0 transition-colors">
-                Subscribe Now
-              </Link>
-            </div>
-          )}
-          {children}
+            )}
+            {children}
+          </div>
         </div>
       </div>
       <OnboardingTour />

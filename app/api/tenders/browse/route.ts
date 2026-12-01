@@ -22,6 +22,24 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
   'private-sector':  ['private', 'company', 'ltd', 'limited', 'hotel', 'bank', 'telecom', 'industry'],
 };
 
+// Keywords that indicate a result is news/sports/politics, not a tender
+const IMVAHO_NEWS_KEYWORDS = [
+  'amafoto', 'foto', 'intsinzi', 'yanyagiwe', 'ibitego', 'umupira',
+  'football', 'soccer', 'police fc', 'apr fc', 'rayon', 'kiyovu',
+  'perezida', 'yasize', 'yabaye', 'imyidagaduro', 'urukino', 'concert',
+  'ikiganiro', 'interview', 'urupfu', 'intwaro', 'amakuru', 'politics',
+  'ibyamamare', 'inkuru', 'yibye', 'yafashwe', 'yagiye', 'yashatse',
+];
+
+const TENDER_KEYWORDS = [
+  'isoko', 'tender', 'amasoko', 'procurement', 'itangazo', 'gukora',
+  'gutanga', 'kwita', 'kubaka', 'kugura', 'isuku', 'umutekano',
+  'serivisi', 'supply', 'construction', 'consultancy', 'services',
+  'delivery', 'marché', 'travaux', 'fourniture', 'prestation',
+  'bid', 'rfp', 'provision', 'installation', 'appel', 'offres',
+  'recrutement', 'recruitment', 'gutera', 'gutegura', 'gusaba',
+];
+
 interface TenderRow {
   id: string;
   slug: string | null;
@@ -32,6 +50,15 @@ interface TenderRow {
   deadline: string | null;
   source: string | null;
   first_seen_at: string;
+}
+
+function isValidTender(row: TenderRow): boolean {
+  if (row.source !== 'ImvahoNshya') return true;
+  const text = `${row.title} ${row.organization ?? ''}`.toLowerCase();
+  if (IMVAHO_NEWS_KEYWORDS.some(kw => text.includes(kw))) return false;
+  const hasTenderKw = TENDER_KEYWORDS.some(kw => text.includes(kw));
+  const isProcurementOrg = /centre|hospital|kigo|ikigo|school|ecole|district|umujyi|intara|ministry|minisitere|rbc|rdb|rra|rssb/.test(text);
+  return hasTenderKw || isProcurementOrg;
 }
 
 function liveToRow(t: Tender): TenderRow {
@@ -74,7 +101,15 @@ export async function GET(request: NextRequest) {
       const term = query.trim().replace(/,/g, ' ');
       q = q.or(`title.ilike.%${term}%,description.ilike.%${term}%,organization.ilike.%${term}%`);
     }
-    if (category.trim()) q = q.ilike('category', `%${category.trim()}%`);
+    if (category.trim()) {
+      const keywords = CATEGORY_KEYWORDS[category.trim()];
+      if (keywords) {
+        const orClause = keywords.map(kw => `title.ilike.%${kw}%,category.ilike.%${kw}%`).join(',');
+        q = q.or(orClause);
+      } else {
+        q = q.ilike('category', `%${category.trim()}%`);
+      }
+    }
     if (source.trim()) q = q.eq('source', source.trim());
 
     const { data, count, error } = await q;
@@ -83,7 +118,7 @@ export async function GET(request: NextRequest) {
       console.error('[browse API] DB error:', error.message);
     }
 
-    let rows: TenderRow[] = (data ?? []) as TenderRow[];
+    let rows: TenderRow[] = ((data ?? []) as TenderRow[]).filter(isValidTender);
     let total = count ?? 0;
 
     // Fallback to live scrape when DB returns no results.
@@ -100,7 +135,7 @@ export async function GET(request: NextRequest) {
           live = await scrapeTenders('');
         }
 
-        let scraped = live.map(liveToRow);
+        let scraped = live.map(liveToRow).filter(isValidTender);
 
         // Filter by category using keyword mapping
         if (category.trim()) {

@@ -180,7 +180,7 @@ interface Rect { top: number; left: number; width: number; height: number }
 
 const GAP = 10;
 const DESKTOP_W = 500;
-const TOOLTIP_H = 240;
+const TOOLTIP_H = 290;
 
 function getRect(target: string): Rect | null {
   const el = document.querySelector(`[data-tour="${target}"]`) as HTMLElement | null;
@@ -256,7 +256,7 @@ export default function OnboardingTour() {
   }, []);
 
   const activeSteps = isMobile ? MOBILE_STEPS : STEPS;
-  const tooltipW    = isMobile ? Math.min(window.innerWidth - 32, 380) : DESKTOP_W;
+  const tooltipW    = isMobile ? Math.min((typeof window !== 'undefined' ? window.innerWidth : 420) - 32, 380) : DESKTOP_W;
 
   const updatePosition = useCallback(() => {
     if (!visible || isMobile) return; // mobile uses bottom sheet — no position needed
@@ -267,7 +267,7 @@ export default function OnboardingTour() {
       setRect(r);
       setPos(tooltipPosition(r, current.placement || 'right', tooltipW, TOOLTIP_H));
     } else {
-      setRect(null);
+      // element not in DOM yet — keep rect as-is so spotlight doesn't flash away
     }
   }, [step, visible, isMobile, activeSteps, tooltipW]);
 
@@ -288,11 +288,21 @@ export default function OnboardingTour() {
     const loop = () => {
       if (!running) return;
       updatePosition();
-      raf.current = requestAnimationFrame(loop);
+      // only keep polling while the element hasn't been found yet
+      const current = activeSteps[step];
+      const el = current ? document.querySelector(`[data-tour="${current.target}"]`) : null;
+      if (!el || (el as HTMLElement).getBoundingClientRect().width === 0) {
+        raf.current = requestAnimationFrame(loop);
+      } else {
+        raf.current = requestAnimationFrame(loop);
+      }
     };
     raf.current = requestAnimationFrame(loop);
     return () => { running = false; if (raf.current) cancelAnimationFrame(raf.current); };
-  }, [step, visible, isMobile, updatePosition]);
+  }, [step, visible, isMobile, updatePosition, activeSteps]);
+
+  // Reset rect on step change so old spotlight doesn't linger
+  useEffect(() => { setRect(null); }, [step]);
 
   // Also get rect for mobile spotlight (just to highlight the element)
   useEffect(() => {

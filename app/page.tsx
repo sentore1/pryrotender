@@ -1,7 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { Sparkles, CheckCircle2, ArrowRight, Rocket } from 'lucide-react';
 import LandingTendersBrowser from '@/components/LandingTendersBrowser';
+import NavProposalCounter from '@/components/NavProposalCounter';
+import DownloadProposalButton from '@/components/DownloadProposalButton';
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://tender.pryro.com';
 
@@ -21,51 +24,80 @@ export const metadata: Metadata = {
 
 export default async function LandingPage() {
   return (
-    <div className="min-h-screen bg-white text-gray-900">
+    <div className="min-h-screen relative text-gray-900" style={{ backgroundColor: '#F8FAFC', backgroundImage: 'radial-gradient(#E2E8F0 0.75px, transparent 0.75px)', backgroundSize: '20px 20px' }}>
 
-      {/* Nav */}
-      <nav className="bg-white px-5 md:px-8 py-4 flex items-center justify-between w-full">
-        <Image src="/logo.png" alt="PryroTender" width={60} height={20} style={{ height: 'auto' }} className="object-contain" priority />
-        <div className="flex items-center gap-5">
-          <div className="hidden md:flex items-center gap-5 text-sm font-medium text-gray-600">
-            <a href="#features" className="hover:text-gray-900 transition">Features</a>
-            <Link href="/tenders" className="hover:text-gray-900 transition">Tenders</Link>
-            <a href="mailto:hello@pryro.com" className="hover:text-gray-900 transition">Contact</a>
+      {/* Sticky Nav */}
+      <header className="sticky top-0 z-30 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          {/* Logo */}
+          <div className="flex items-center gap-3">
+            <Link href="/">
+              <Image src="/logo.png" alt="PryroTender" width={60} height={20} style={{ height: 'auto' }} className="object-contain" priority />
+            </Link>
           </div>
-          <Link href="/register"
-            className="text-xs font-semibold px-3 py-1.5 bg-white border border-gray-200 shadow-sm hover:shadow-md hover:bg-gray-50 transition" style={{borderRadius:'4px'}}>
-            Get Started
-          </Link>
+
+          {/* Right actions */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="hidden md:flex items-center gap-5 text-sm font-medium text-slate-600 mr-2">
+              <a href="#tenders" className="hover:text-slate-900 transition">Tenders</a>
+              <a href="#features" className="hover:text-slate-900 transition">Features</a>
+              <a href="mailto:hello@pryro.com" className="hover:text-slate-900 transition">Contact</a>
+            </div>
+            <div className="hidden md:flex items-center gap-1 bg-gray-100 rounded-[4px] px-1 py-1">
+              <NavProposalCounter />
+              <Link
+                href="/register"
+                className="text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 px-3.5 py-1.5 rounded-[4px] transition shadow-sm"
+              >
+                Get Started
+              </Link>
+            </div>
+          </div>
         </div>
-      </nav>
+      </header>
 
       {/* Hero */}
-      <section className="max-w-4xl mx-auto px-4 md:px-6 pt-6 md:pt-8 pb-0 text-center bg-white">
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-tight tracking-tight mb-4">
-          <span className="text-gray-900">Find tenders. Win contracts.</span>
+      {/* White gradient overlay — fades dot-grid into white through the hero */}
+      <div className="pointer-events-none absolute top-16 left-0 right-0 h-[520px] z-0" style={{ background: 'linear-gradient(to bottom, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.75) 40%, rgba(255,255,255,0) 100%)' }} />
+
+      <section className="relative z-10 max-w-4xl mx-auto px-4 md:px-6 pt-12 md:pt-16 pb-0 text-center">
+        <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold leading-tight tracking-tight mb-5 text-slate-900">
+          Find tenders. Win contracts.
           <br />
-          <span className="text-gray-900">Powered by AI.</span>
+          Powered by AI.
         </h1>
-        <p className="text-sm md:text-base text-gray-500 max-w-xl mx-auto mb-8 md:mb-10 leading-relaxed">
-          Access every Rwanda government and private tender in one place.<br />
-          Generate professional proposals in seconds.
+        <p className="text-sm md:text-base text-slate-900 max-w-xl mx-auto mb-8 leading-relaxed">
+          Access every Rwanda government and private tender in one place.
+          Generate RPPA-compliant proposals in 30 seconds.
         </p>
-        <div className="flex items-center justify-center gap-1 mb-10 md:mb-16">
-          <div className="flex bg-gray-100 p-1 gap-1" style={{borderRadius:'4px'}}>
-            <Link href="/register" className="px-3 py-1.5 bg-white text-gray-900 font-semibold shadow text-xs" style={{borderRadius:'4px'}}>Start for Free</Link>
-            <Link href="/tenders" className="px-3 py-1.5 text-gray-500 font-semibold hover:text-gray-700 transition text-xs" style={{borderRadius:'4px'}}>Browse Tenders</Link>
+        <div className="flex items-center justify-center mb-12 md:mb-16">
+          <div className="flex bg-gray-100 p-1 gap-1 rounded-[5px]">
+            <Link
+              href="/register"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-[5px] shadow-sm transition"
+            >
+              <Rocket className="w-3.5 h-3.5" /> Start for Free
+            </Link>
+            <Link
+              href="/tenders"
+              className="inline-flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-slate-900 text-sm font-semibold rounded-[5px] transition"
+            >
+              Browse Tenders <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
         </div>
+
+
       </section>
 
       {/* Mockup on gradient background */}
-      <section className="relative mx-2 md:mx-12 rounded-[4px] overflow-hidden" style={{ background: 'linear-gradient(to bottom, #1a6fd4 0%, #ffffff 100%)', minHeight: 480 }}>
+      <section className="relative mx-2 md:mx-12 rounded-[4px] overflow-hidden" style={{ background: 'linear-gradient(to bottom, #0083ff 0%, #ffffff 100%)', minHeight: 480 }}>
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle, white 1px, transparent 1px)', backgroundSize: '28px 28px' }} />
         <div className="relative z-10 flex flex-col md:flex-row items-start justify-center gap-4 px-4 md:px-6 pt-8 md:pt-12 pb-0 max-w-6xl mx-auto">
           {/* Left — stacked tender cards */}
           <div className="w-full md:w-[320px] md:shrink-0 space-y-2" style={{fontFamily:'Inter,system-ui,sans-serif', background:'rgba(255,255,255,0.18)', borderRadius:'4px', padding:'12px', backdropFilter:'blur(2px)'}}>
             {/* Card 1 — selected */}
-            <div className="bg-white shadow-lg px-4 py-3.5" style={{borderRadius:'4px'}}>
+            <div className="bg-white px-4 py-3.5" style={{borderRadius:'4px'}}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1.5">
@@ -82,7 +114,7 @@ export default async function LandingPage() {
               </div>
             </div>
             {/* Card 2 */}
-            <div className="bg-white shadow-sm px-4 py-3.5" style={{borderRadius:'4px'}}>
+            <div className="bg-white px-4 py-3.5" style={{borderRadius:'4px'}}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1.5">
@@ -99,7 +131,7 @@ export default async function LandingPage() {
               </div>
             </div>
             {/* Card 3 */}
-            <div className="bg-white shadow-sm px-4 py-3.5" style={{borderRadius:'4px'}}>
+            <div className="bg-white px-4 py-3.5" style={{borderRadius:'4px'}}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1.5">
@@ -116,7 +148,7 @@ export default async function LandingPage() {
               </div>
             </div>
             {/* Card 4 */}
-            <div className="bg-white shadow-sm px-4 py-3.5" style={{borderRadius:'4px'}}>
+            <div className="bg-white px-4 py-3.5" style={{borderRadius:'4px'}}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1.5">
@@ -130,6 +162,23 @@ export default async function LandingPage() {
               <div className="mt-2.5 flex items-center justify-between">
                 <span className="text-xs text-gray-400">09-11-2026</span>
                 <span className="text-xs font-bold px-2 py-0.5 bg-gray-100 text-gray-500" style={{borderRadius:'4px'}}>Job in Rwanda</span>
+              </div>
+            </div>
+            {/* Card 5 */}
+            <div className="bg-white px-4 py-3.5" style={{borderRadius:'4px'}}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="text-xs font-semibold px-2 py-0.5 bg-gray-700 text-white" style={{borderRadius:'4px'}}>Tender</span>
+                    <span className="text-xs font-bold text-gray-900">RSSB</span>
+                  </div>
+                  <p className="text-sm font-semibold text-gray-800 leading-snug">Supply of Medical Equipment & Laboratory Consumables</p>
+                </div>
+                <span className="shrink-0 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold" style={{borderRadius:'4px'}}>Generate</span>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between">
+                <span className="text-xs text-gray-400">20-01-2027</span>
+                <span className="text-xs font-bold px-2 py-0.5 bg-gray-100 text-gray-500" style={{borderRadius:'4px'}}>Umucyo Gov</span>
               </div>
             </div>
           </div>
@@ -149,7 +198,7 @@ export default async function LandingPage() {
                 {/* ── PAGE 1 — Cover & Submission Details ── */}
                 <div style={{minHeight:'1000px', paddingBottom:'48px'}}>
                   <div className="px-6 pt-6 pb-4 flex items-center justify-between">
-                    <Image src="/logo.png" alt="PryroTender" width={100} height={34} style={{height:'auto'}} className="object-contain" />
+                    <Image src="/logo.png" alt="PryroTender" width={50} height={17} style={{height:'auto'}} className="object-contain" />
                     <div className="text-right">
                       <p className="text-xs text-black">REF-2026-001</p>
                       <p className="text-xs text-black">28 October 2026</p>
@@ -502,13 +551,227 @@ export default async function LandingPage() {
                   </div>
                 </div>
 
+                {/* ── PAGE 6 — Risk Management ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 6 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">8. Risk Management Plan</p>
+                    <p className="text-xs text-black leading-relaxed">Tech Supplies Rwanda Ltd has identified the following key risks associated with this project and has developed mitigation strategies for each. Our risk management approach is proactive and is reviewed weekly by the project manager throughout the contract period.</p>
+                    <table style={{width:'100%', borderCollapse:'collapse', fontSize:'11px'}}>
+                      <thead><tr>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Risk</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'center'}}>Likelihood</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'center'}}>Impact</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Mitigation</th>
+                      </tr></thead>
+                      <tbody>
+                        {[['Import delays due to customs clearance','Medium','High','Pre-clear documentation 2 weeks before delivery; maintain buffer stock of equivalent models'],['Equipment damage in transit','Low','High','Full marine & transit insurance; double-boxing with foam padding; dedicated transport'],['Wall structural inadequacy','Low','Medium','Structural survey on Day 1; alternative floor-stand mounting available at no extra cost'],['Power surge damage post-installation','Low','High','Install surge protectors and UPS units on each screen; covered under warranty'],['Staff unavailability for training','Low','Low','Flexible training scheduling; recorded video training provided as backup'],['Scope creep / additional requirements','Medium','Medium','Detailed scope sign-off before work begins; change request process documented in contract'],['Foreign exchange fluctuation','Medium','Medium','Prices fixed in RWF; 90-day validity covers procurement cycle'],['Subcontractor failure','Low','High','All work performed in-house; no subcontractors used for this contract'],].map(([r,l,i,m]) => (<tr key={r}><td style={{border:'1px solid #000', padding:'5px 8px'}}>{r}</td><td style={{border:'1px solid #000', padding:'5px 8px', textAlign:'center'}}>{l}</td><td style={{border:'1px solid #000', padding:'5px 8px', textAlign:'center'}}>{i}</td><td style={{border:'1px solid #000', padding:'5px 8px'}}>{m}</td></tr>))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* ── PAGE 7 — Quality Assurance ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 7 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">9. Quality Assurance Framework</p>
+                    <p className="text-xs text-black leading-relaxed">Our ISO 9001:2015 certified quality management system governs all aspects of this contract. The following quality checkpoints are mandatory and documented at each stage of delivery and installation.</p>
+                    <ul className="text-xs text-black space-y-2 pl-4 list-disc leading-relaxed">
+                      <li>Pre-shipment factory inspection report from ViewSonic authorised distributor</li>
+                      <li>Goods received note signed by both parties upon delivery to BRD premises</li>
+                      <li>Physical inspection checklist — screen integrity, accessories completeness, serial number verification</li>
+                      <li>Power-on test for each unit before mounting — display uniformity, touch calibration, audio output</li>
+                      <li>Post-installation functional test — all ports, wireless connectivity, OS boot, app launch</li>
+                      <li>Network integration test — LAN speed, Wi-Fi signal strength, Teams Rooms call quality</li>
+                      <li>User acceptance test conducted jointly with BRD IT team</li>
+                      <li>Final QA sign-off document countersigned by BRD designated representative</li>
+                    </ul>
+                    <p className="text-xs font-bold text-black pt-2">Non-Conformance Procedure</p>
+                    <p className="text-xs text-black leading-relaxed">Any non-conformance identified during QA checks will be logged in our NCR (Non-Conformance Report) system. Corrective action will be initiated within 4 working hours and resolved within 2 working days. BRD will be notified immediately of any NCR raised and kept informed of resolution progress.</p>
+                  </div>
+                </div>
+
+                {/* ── PAGE 8 — After-Sales Support ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 8 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">10. After-Sales Support & Warranty Terms</p>
+                    <p className="text-xs text-black leading-relaxed">Tech Supplies Rwanda Ltd provides comprehensive after-sales support for all equipment supplied. Our support structure is designed to minimise downtime and ensure BRD&apos;s operations are never disrupted by equipment failure.</p>
+                    <table style={{width:'100%', borderCollapse:'collapse', fontSize:'11px'}}>
+                      <thead><tr>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Support Element</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Details</th>
+                      </tr></thead>
+                      <tbody>
+                        {[['Warranty Period','3 years on-site, full parts and labour, from date of acceptance'],['Response Time','4 hours for critical faults; 8 hours for non-critical faults (business days)'],['On-site Support','Dedicated engineer dispatched to BRD premises for all hardware faults'],['Remote Support','Remote desktop and phone support available Mon–Sat, 7am–7pm CAT'],['Spare Parts','Critical spare parts held in Kigali warehouse; no waiting for imports'],['Firmware Updates','All OS and firmware updates applied free of charge during warranty period'],['Replacement Units','Loan unit provided within 24 hours if repair exceeds 48 hours'],['Escalation Path','Technical Lead → Service Manager → Country Director within defined SLA windows'],['Post-Warranty','Annual maintenance contracts available from Year 4 at preferential rates'],['Documentation','Full service history maintained and shared with BRD quarterly'],].map(([e,d]) => (<tr key={e}><td style={{border:'1px solid #000', padding:'5px 8px', fontWeight:'600'}}>{e}</td><td style={{border:'1px solid #000', padding:'5px 8px'}}>{d}</td></tr>))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* ── PAGE 9 — Team & CVs ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 9 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">11. Key Personnel</p>
+                    <p className="text-xs text-black leading-relaxed">The following personnel will be directly assigned to this contract. All CVs and professional certificates are available upon request.</p>
+                    {[{name:'Jean-Pierre Ndayisaba',role:'Project Manager',exp:'9 years',certs:'PMP, PRINCE2, Samsung Display Certified',resp:'Overall project delivery, client liaison, reporting'},{name:'Eric Habimana',role:'Lead Installation Engineer',exp:'7 years',certs:'Samsung IFP Certified, CCTV & AV Systems',resp:'Physical installation, mounting, cable management'},{name:'Alice Uwimana',role:'Network & Systems Engineer',exp:'6 years',certs:'CCNA, Microsoft 365 Certified',resp:'Network integration, Teams Rooms config, IP setup'},{name:'Patrick Nkurunziza',role:'QA & Testing Engineer',exp:'5 years',certs:'ISO 9001 Internal Auditor, CompTIA A+',resp:'QA checks, acceptance testing, documentation'},{name:'Diane Mutoni',role:'Client Training Specialist',exp:'4 years',certs:'Microsoft Certified Trainer, Adult Learning Cert.',resp:'Staff training delivery, manual preparation'},].map(p => (<div key={p.name} style={{marginBottom:'12px'}}><table style={{width:'100%', borderCollapse:'collapse', fontSize:'11px'}}><tbody><tr><td style={{border:'1px solid #000', padding:'5px 8px', fontWeight:'700', width:'30%'}}>{p.name}</td><td style={{border:'1px solid #000', padding:'5px 8px', fontWeight:'600'}}>{p.role}</td><td style={{border:'1px solid #000', padding:'5px 8px'}}>Experience: {p.exp}</td></tr><tr><td style={{border:'1px solid #000', padding:'5px 8px', fontWeight:'600'}}>Certifications</td><td colSpan={2} style={{border:'1px solid #000', padding:'5px 8px'}}>{p.certs}</td></tr><tr><td style={{border:'1px solid #000', padding:'5px 8px', fontWeight:'600'}}>Responsibilities</td><td colSpan={2} style={{border:'1px solid #000', padding:'5px 8px'}}>{p.resp}</td></tr></tbody></table></div>))}
+                  </div>
+                </div>
+
+                {/* ── PAGE 10 — Environmental & Social ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 10 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">12. Environmental & Social Responsibility</p>
+                    <p className="text-xs text-black leading-relaxed">Tech Supplies Rwanda Ltd is committed to responsible business practices that align with Rwanda&apos;s Green Growth and Climate Resilience Strategy. All activities under this contract will comply with applicable environmental and social standards.</p>
+                    <p className="text-xs font-bold text-black">Environmental Commitments</p>
+                    <ul className="text-xs text-black space-y-1.5 pl-4 list-disc leading-relaxed">
+                      <li>All packaging materials will be collected and recycled after installation — zero waste left on BRD premises</li>
+                      <li>Proposed screens carry Energy Star certification — estimated 18% lower energy consumption vs. previous generation</li>
+                      <li>End-of-life equipment disposal handled through RDB-registered e-waste recycler</li>
+                      <li>Company vehicles used for this project are Euro 5 compliant; carbon offset contribution made per contract</li>
+                    </ul>
+                    <p className="text-xs font-bold text-black pt-2">Social Commitments</p>
+                    <ul className="text-xs text-black space-y-1.5 pl-4 list-disc leading-relaxed">
+                      <li>100% of installation team are Rwandan nationals employed on permanent contracts</li>
+                      <li>Gender balance: 40% female staff across the company; 2 female engineers assigned to this project</li>
+                      <li>Living wage policy — all staff paid above Rwanda minimum wage with health insurance</li>
+                      <li>Annual apprenticeship programme — 3 TVET graduates trained per year in AV and ICT systems</li>
+                    </ul>
+                  </div>
+                </div>
+
+                {/* ── PAGE 11 — Compliance Checklist ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 11 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">13. RPPA Compliance Checklist</p>
+                    <p className="text-xs text-black leading-relaxed">The following checklist confirms compliance with all mandatory requirements of the Rwanda Public Procurement Authority (RPPA) as applicable to this tender.</p>
+                    <table style={{width:'100%', borderCollapse:'collapse', fontSize:'11px'}}>
+                      <thead><tr>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Requirement</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'center'}}>Status</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Document Reference</th>
+                      </tr></thead>
+                      <tbody>
+                        {[['Valid RDB Business Registration Certificate','✓ Compliant','Annex A — RDB Cert. No. 100012345'],['Valid Tax Clearance Certificate (RRA)','✓ Compliant','Annex B — Valid to Dec 2026'],['RSSB Compliance Certificate','✓ Compliant','Annex C — Current'],['Bid Security / Tender Bond','✓ Compliant','Annex D — BK Bond RWF 500,000'],['Signed Bid Form','✓ Compliant','Cover Page — Director Signature'],['Technical Specifications Compliance','✓ Compliant','Section 3 — Full Compliance Table'],['Financial Proposal in RWF','✓ Compliant','Section 4 — All amounts in RWF'],['Validity Period ≥ 90 days','✓ Compliant','90 days from 28 Oct 2026'],['No Conflict of Interest Declaration','✓ Compliant','Section 7 — Declaration'],['Anti-Corruption Declaration','✓ Compliant','Annex E — Signed'],['Local Content ≥ 30%','✓ Compliant','100% Rwandan workforce'],['Authorised Signatory','✓ Compliant','Director — Jean-Pierre Ndayisaba'],].map(([r,s,d]) => (<tr key={r}><td style={{border:'1px solid #000', padding:'5px 8px'}}>{r}</td><td style={{border:'1px solid #000', padding:'5px 8px', textAlign:'center', color:'black', fontWeight:'600'}}>{s}</td><td style={{border:'1px solid #000', padding:'5px 8px'}}>{d}</td></tr>))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* ── PAGE 12 — Bank & Financial Standing ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 12 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">14. Financial Standing & Banking Information</p>
+                    <p className="text-xs text-black leading-relaxed">Tech Supplies Rwanda Ltd maintains strong financial standing as evidenced by our audited accounts and bank reference letter. The following financial summary is provided for BRD&apos;s due diligence purposes.</p>
+                    <table style={{width:'100%', borderCollapse:'collapse', fontSize:'11px'}}>
+                      <thead><tr>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Financial Indicator</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'right'}}>2024 (RWF)</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'right'}}>2025 (RWF)</th>
+                      </tr></thead>
+                      <tbody>
+                        {[['Annual Turnover','1,980,000,000','2,400,000,000'],['Gross Profit','594,000,000','744,000,000'],['Net Profit After Tax','312,000,000','398,000,000'],['Total Assets','1,240,000,000','1,560,000,000'],['Total Liabilities','380,000,000','420,000,000'],['Net Worth','860,000,000','1,140,000,000'],['Current Ratio','2.4:1','2.8:1'],['Debt-to-Equity Ratio','0.44','0.37'],].map(([i,y1,y2]) => (<tr key={i}><td style={{border:'1px solid #000', padding:'5px 8px', fontWeight:'600'}}>{i}</td><td style={{border:'1px solid #000', padding:'5px 8px', textAlign:'right'}}>{y1}</td><td style={{border:'1px solid #000', padding:'5px 8px', textAlign:'right'}}>{y2}</td></tr>))}
+                      </tbody>
+                    </table>
+                    <p className="text-xs font-bold text-black pt-2">Banking Details</p>
+                    <table style={{width:'100%', borderCollapse:'collapse', fontSize:'11px'}}>
+                      <tbody>
+                        {[['Bank Name','Equity Bank Rwanda Ltd'],['Branch','Kigali City Tower Branch'],['Account Name','Tech Supplies Rwanda Ltd'],['Account Number','4000XXXXXXX'],['Swift Code','EQBLRWRW'],['Currency','Rwandan Francs (RWF)'],].map(([k,v]) => (<tr key={k}><td style={{border:'1px solid #000', padding:'5px 8px', fontWeight:'600', width:'35%'}}>{k}</td><td style={{border:'1px solid #000', padding:'5px 8px'}}>{v}</td></tr>))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* ── PAGE 13 — Annexes List ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 13 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">15. List of Annexes</p>
+                    <table style={{width:'100%', borderCollapse:'collapse', fontSize:'11px'}}>
+                      <thead><tr>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Annex</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Document</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'center'}}>Pages</th>
+                        <th style={{border:'1px solid #000', padding:'7px 8px', textAlign:'left'}}>Status</th>
+                      </tr></thead>
+                      <tbody>
+                        {[['A','RDB Business Registration Certificate','2','Attached'],['B','RRA Tax Clearance Certificate','1','Attached'],['C','RSSB Compliance Certificate','1','Attached'],['D','Bid Security / Tender Bond — Bank of Kigali','2','Attached'],['E','Anti-Corruption & Ethics Declaration','1','Attached'],['F','ViewSonic IFP7552-1A Technical Datasheet','4','Attached'],['G','ViewSonic Authorised Distributor Certificate','1','Attached'],['H','ISO 9001:2015 Certificate','1','Attached'],['I','Audited Financial Statements 2024 & 2025','12','Attached'],['J','Bank Reference Letter — Equity Bank Rwanda','1','Attached'],['K','CVs of Key Personnel (5 staff)','10','Attached'],['L','Contract Completion Certificates (top 5 references)','10','Attached'],['M','Samsung Interactive Display Certification (5 engineers)','5','Attached'],['N','Microsoft 365 & CCNA Certificates','4','Attached'],['O','Company Profile Brochure','6','Attached'],].map(([a,d,p,s]) => (<tr key={a}><td style={{border:'1px solid #000', padding:'5px 8px', fontWeight:'700'}}>{a}</td><td style={{border:'1px solid #000', padding:'5px 8px'}}>{d}</td><td style={{border:'1px solid #000', padding:'5px 8px', textAlign:'center'}}>{p}</td><td style={{border:'1px solid #000', padding:'5px 8px', color:'black', fontWeight:'600'}}>{s}</td></tr>))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* ── PAGE 14 — Terms & Conditions ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 14 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">16. General Terms & Conditions</p>
+                    {[['Governing Law','This proposal and any resulting contract shall be governed by and construed in accordance with the laws of the Republic of Rwanda. Any disputes shall be resolved through the Rwanda Arbitration Centre (RAC) in Kigali.'],['Confidentiality','All information contained in this proposal is confidential and proprietary to Tech Supplies Rwanda Ltd. BRD agrees not to disclose any part of this proposal to third parties without prior written consent.'],['Intellectual Property','All proposal documents, designs, and methodologies remain the intellectual property of Tech Supplies Rwanda Ltd until full payment is received, at which point ownership transfers to BRD.'],['Force Majeure','Neither party shall be liable for delays caused by circumstances beyond their reasonable control, including natural disasters, government actions, or civil unrest, provided written notice is given within 48 hours.'],['Amendments','Any amendments to the scope of work or contract terms must be agreed in writing and signed by authorised representatives of both parties before implementation.'],['Termination','Either party may terminate this contract with 30 days written notice. In the event of termination, BRD shall pay for all work completed and materials procured up to the termination date.'],['Limitation of Liability','Tech Supplies Rwanda Ltd&apos;s total liability under this contract shall not exceed the total contract value. Neither party shall be liable for indirect or consequential losses.'],['Entire Agreement','This proposal, together with the signed contract, constitutes the entire agreement between the parties and supersedes all prior negotiations, representations, and understandings.'],].map(([t,c]) => (<div key={t}><p className="text-xs font-bold text-black">{t}</p><p className="text-xs text-black leading-relaxed mt-1">{c}</p></div>))}
+                  </div>
+                </div>
+
+                {/* ── PAGE 15 — Final Sign-off ── */}
+                <div style={{paddingBottom:'32px'}}>
+                  <div className="px-6 pt-5 pb-2 flex items-center justify-between">
+                    <p className="text-[10px] text-black">REF-2026-001 · BRD Smart Screens Proposal</p>
+                    <p className="text-[10px] text-black">Page 15 of 15</p>
+                  </div>
+                  <div className="px-6 py-5 space-y-4">
+                    <p className="text-xs font-bold text-black uppercase tracking-wide">17. Final Authorisation & Sign-off</p>
+                    <p className="text-xs text-black leading-relaxed">This proposal has been reviewed and approved by the senior management of Tech Supplies Rwanda Ltd prior to submission. All commitments, prices, and timelines stated herein are binding upon the company.</p>
+                    <div style={{marginTop:'40px'}}>
+                      <p className="text-xs font-bold text-black mb-6">On behalf of Tech Supplies Rwanda Ltd:</p>
+                      <div className="grid grid-cols-2 gap-8">
+                        {[{label:'Chief Executive Officer',name:'Jean-Pierre Ndayisaba'},{label:'Finance Director',name:'Marie-Claire Uwase'},{label:'Technical Director',name:'Eric Habimana'},{label:'Company Secretary',name:'Claudine Ingabire'},].map(p => (<div key={p.label}><div style={{borderBottom:'1px solid #000', width:'200px', marginBottom:'4px'}} /><p className="text-[10px] text-black font-semibold">{p.name}</p><p className="text-[10px] text-black">{p.label}</p><div style={{borderBottom:'1px solid #000', width:'200px', marginBottom:'4px', marginTop:'24px'}} /><p className="text-[10px] text-black">Date</p><div style={{borderBottom:'1px solid #000', width:'200px', marginBottom:'4px', marginTop:'24px'}} /><p className="text-[10px] text-black">Company Stamp</p></div>))}
+                      </div>
+                    </div>
+                    <div style={{marginTop:'60px', padding:'16px', border:'1px solid #000'}}>
+                      <p className="text-xs font-bold text-black text-center mb-2">FOR BRD USE ONLY</p>
+                      <table style={{width:'100%', borderCollapse:'collapse', fontSize:'11px'}}>
+                        <tbody>
+                          {[['Received by','','Date received',''],['Evaluated by','','Evaluation score',''],['Recommendation','','Contract awarded','Yes / No'],].map(([k1,v1,k2,v2]) => (<tr key={k1}><td style={{border:'1px solid #000', padding:'8px', fontWeight:'600', width:'25%'}}>{k1}</td><td style={{border:'1px solid #000', padding:'8px', width:'25%'}}>{v1}</td><td style={{border:'1px solid #000', padding:'8px', fontWeight:'600', width:'25%'}}>{k2}</td><td style={{border:'1px solid #000', padding:'8px', width:'25%'}}>{v2}</td></tr>))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
               </div>
               <div className="flex gap-2 mt-3">
                 <button className="flex-1 py-2 bg-gray-100 text-gray-700 text-xs font-semibold" style={{borderRadius:'4px'}}>Copy</button>
-                <button className="flex-1 py-2 bg-blue-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5" style={{borderRadius:'4px'}}>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                  Download DOCX
-                </button>
+                <DownloadProposalButton />
               </div>
             </div>
           </div>
@@ -517,30 +780,67 @@ export default async function LandingPage() {
       </section>
 
       {/* Live Tenders — client-side filterable, no redirect */}
-      <section id="tenders" className="bg-white">
+      <section id="tenders" className="py-10">
         <LandingTendersBrowser />
       </section>
 
       {/* Footer */}
-      <footer className="bg-white border-t border-gray-100 py-10 px-5 md:px-12">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start justify-between gap-8">
-          {/* Left — pryro */}
-          <div className="flex flex-col gap-3">
-            <span className="font-black text-gray-200 leading-none tracking-tight select-none"
-              style={{ fontSize: 'clamp(6rem, 22vw, 18rem)' }}>
-              pryro
-            </span>
+      <footer className="mt-14 bg-white pt-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-8 pb-8 items-start">
+
+            {/* Col 1 — Logo */}
+            <div className="md:col-span-1 space-y-2">
+              <Link href="/">
+                <Image src="/logo.png" alt="PryroTender" width={60} height={20} style={{ height: 'auto' }} className="object-contain" />
+              </Link>
+              <p className="font-black text-gray-200 leading-none tracking-tight select-none" style={{ fontSize: 'clamp(6rem, 15vw, 14rem)' }}>PryroTender</p>
+            </div>
+
+            {/* Col 2 — Empty */}
+            <div />
+
+            {/* Col 3 — Empty */}
+            <div />
+
+            {/* Col 4 — Tenders */}
+            <div className="space-y-2.5 text-xs -mt-16">
+              <h4 className="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Tenders</h4>
+              <ul className="space-y-2 text-slate-500">
+                <li><Link href="/tenders" className="hover:text-blue-600 transition">All Active Tenders</Link></li>
+                <li><Link href="/tenders?source=Umucyo+%28Gov%29" className="hover:text-blue-600 transition">Government (Umucyo)</Link></li>
+                <li><Link href="/tenders/category/ict-software" className="hover:text-blue-600 transition">Software &amp; ICT</Link></li>
+                <li><Link href="/tenders/category/construction" className="hover:text-blue-600 transition">Works &amp; Construction</Link></li>
+              </ul>
+            </div>
+
+            {/* Col 5 — AI Copilot */}
+            <div className="space-y-2.5 text-xs -mt-16">
+              <h4 className="font-bold text-slate-900 uppercase tracking-wider text-[11px]">AI Copilot</h4>
+              <ul className="space-y-2 text-slate-500">
+                <li><Link href="/dashboard" className="hover:text-blue-600 transition">RFP / BOQ Analyzer</Link></li>
+                <li><Link href="/dashboard" className="hover:text-blue-600 transition">Technical Bid Generator</Link></li>
+                <li><Link href="/dashboard" className="hover:text-blue-600 transition">RPPA Compliance Guide</Link></li>
+                <li><Link href="/dashboard" className="hover:text-blue-600 transition">Proposal History</Link></li>
+              </ul>
+            </div>
           </div>
-          {/* Right — links + copyright */}
-          <div className="flex flex-col gap-2 text-xs text-gray-400 sm:text-right justify-end self-start sm:self-end mb-0 sm:mb-8">
-            <Link href="/tenders" className="hover:text-gray-600 transition">All Tenders</Link>
-            <Link href="/tenders/category/government" className="hover:text-gray-600 transition">Government Tenders</Link>
-            <Link href="/tenders/category/ict-software" className="hover:text-gray-600 transition">ICT Tenders</Link>
-            <Link href="/register" className="hover:text-gray-600 transition">Register</Link>
-            <a href="mailto:hello@pryro.com" className="hover:text-gray-600 transition">Contact</a>
-            <a href="https://pryro.com/terms" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition">Terms of Service</a>
-            <a href="https://pryro.com/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600 transition">Privacy Policy</a>
-            <p className="text-xs text-gray-400 mt-2" suppressHydrationWarning>© {new Date().getFullYear()} PryroTender. All rights reserved.</p>
+
+          <div className="pt-6 grid grid-cols-2 gap-x-8 text-xs text-slate-400" suppressHydrationWarning>
+            <div className="space-y-1.5">
+              <p>© {new Date().getFullYear()} Pryro Finder Rwanda Ltd. All rights reserved.</p>
+              <p>Registered in Rwanda under the Rwanda Development Board (RDB).</p>
+            </div>
+            <div className="space-y-1.5">
+              <p>Pryro is not affiliated with RPPA, Umucyo, or any government procurement portal.</p>
+              <p>Tender data is sourced from public listings and updated daily for informational purposes only.</p>
+              <p>Use of AI-generated proposals is subject to our Terms of Service and applicable Rwandan procurement law.</p>
+            </div>
+            <div className="col-span-2 flex items-center gap-4 mt-4">
+              <span>Kigali, Rwanda (CAT)</span>
+              <span>•</span>
+              <span className="text-slate-500 font-medium">Powered by Pryro AI Engine</span>
+            </div>
           </div>
         </div>
       </footer>

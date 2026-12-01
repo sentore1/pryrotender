@@ -78,8 +78,17 @@ async function scrapeImvahoNshya(): Promise<Tender[]> {
       const deadlineHint = rawTitle.match(/deadline[:\s]+(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})/i);
       const deadline = deadlineHint ? deadlineHint[1] : 'Not specified';
 
+      // Skip non-tender content (news, sports, politics)
+      const lowerTitle = title.toLowerCase();
+      const lowerOrg = organization.toLowerCase();
+      const newsKeywords = ['amafoto', 'foto', 'intsinzi', 'yanyagiwe', 'ibitego', 'umupira', 'football', 'soccer', 'police fc', 'apr fc', 'rayon', 'kiyovu', 'politics', 'politiki', 'perezida', 'yasize', 'yabaye', 'imyidagaduro', 'urukino', 'concert', 'musicals', 'ikiganiro', 'interview', 'urupfu', 'intwaro'];
+      const tenderKeywords = ['isoko', 'tender', 'amasoko', 'procurement', 'itangazo', 'gukora', 'gutanga', 'kwita', 'kubaka', 'kugura', 'isuku', 'umutekano', 'serivisi', 'supply', 'construction', 'consultancy', 'services', 'delivery', 'marché', 'travaux', 'fourniture', 'prestation', 'bid', 'rfp', 'provision', 'installation', 'appel', 'offres', 'recrutement', 'recruitment'];
+      const procurementOrg = /centre|hospital|kigo|ikigo|maison|school|ecole|district|umujyi|intara|ministry|minisitere|rbc|rdb|rra|rssb|minaloc|minisante|minagri/.test(lowerOrg);
+      if (newsKeywords.some(kw => lowerTitle.includes(kw) || lowerOrg.includes(kw))) return;
+      if (!tenderKeywords.some(kw => lowerTitle.includes(kw)) && !procurementOrg) return;
+
       tenders.push({
-        id: stableId('imvahonshya', url), // URL is stable; title can be truncated
+        id: stableId('imvahonshya', url),
         title,
         category: 'Tender',
         deadline,

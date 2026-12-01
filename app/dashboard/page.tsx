@@ -1,11 +1,11 @@
-'use client';
+﻿﻿﻿'use client';
 import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Tender } from '@/lib/scraper';
 import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, HeadingLevel, WidthType } from 'docx';
 import { saveAs } from 'file-saver';
 
-// ── Markdown → DOCX ──────────────────────────────────────────────────────────
+// -- Markdown ? DOCX ----------------------------------------------------------
 async function downloadDocx(markdown: string, title: string) {
   const lines = markdown.split('\n');
   const children: (Paragraph | Table)[] = [];
@@ -60,7 +60,7 @@ async function downloadDocx(markdown: string, title: string) {
   saveAs(blob, `${title.slice(0, 60).replace(/[^a-z0-9]/gi, '_')}_proposal.docx`);
 }
 
-// ── Clean markdown line ───────────────────────────────────────────────────────
+// -- Clean markdown line -------------------------------------------------------
 function cleanLine(text: string): string {
   return text
     .replace(/^#{1,6}\s+/, '')
@@ -75,7 +75,7 @@ function cleanLine(text: string): string {
     .trim();
 }
 
-// ── Proposal renderer ─────────────────────────────────────────────────────────
+// -- Proposal renderer ---------------------------------------------------------
 function ProposalRenderer({ content }: { content: string }) {
   const lines = content.split('\n');
   const elements: React.ReactNode[] = [];
@@ -94,12 +94,12 @@ function ProposalRenderer({ content }: { content: string }) {
         <div key={k++} className="overflow-x-auto my-3">
           <table className="w-full text-xs border-collapse">
             <thead>
-              <tr>{headers.map((h, j) => <th key={j} className="bg-gray-50 text-gray-800 px-3 py-2 text-left font-semibold border border-gray-200" style={{ fontFamily: '"Times New Roman", Times, serif' }}>{h}</th>)}</tr>
+              <tr>{headers.map((h, j) => <th key={j} className="bg-[#F5F7FA] text-[#0F172A] px-3 py-2 text-left font-semibold border border-[#E2E8F0]">{h}</th>)}</tr>
             </thead>
             <tbody>
               {rows.map((row, ri) => (
-                <tr key={ri} className="even:bg-gray-50">
-                  {row.map((cell, ci) => <td key={ci} className="px-3 py-1.5 border border-gray-200 text-gray-700" style={{ fontFamily: '"Times New Roman", Times, serif' }}>{cell}</td>)}
+                <tr key={ri} className={ri % 2 === 0 ? 'bg-white' : 'bg-[#F5F7FA]'}>
+                  {row.map((cell, ci) => <td key={ci} className="px-3 py-1.5 border border-[#E2E8F0] text-[#475569] font-mono text-[11px]">{cell}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -112,211 +112,540 @@ function ProposalRenderer({ content }: { content: string }) {
     if (raw.trim() === '---' || line === '') {
       elements.push(<div key={k++} className="h-1" />);
     } else if (raw.trim().startsWith('- ') || raw.trim().startsWith('* ')) {
-      elements.push(<li key={k++} className="ml-4 list-disc text-gray-700">{cleanLine(raw.trim().slice(2))}</li>);
+      elements.push(<li key={k++} className="ml-4 list-disc text-[#475569] text-[12.5px]">{cleanLine(raw.trim().slice(2))}</li>);
     } else {
-      elements.push(<p key={k++} className="leading-relaxed text-gray-700">{line}</p>);
+      elements.push(<p key={k++} className="leading-relaxed text-[#0F172A] text-[12.5px]">{line}</p>);
     }
     i++;
   }
-  return <div className="space-y-0.5" style={{ fontFamily: '"Times New Roman", Times, serif' }}>{elements}</div>;
+  return <div className="space-y-1">{elements}</div>;
 }
 
-// ── Category tag colours ──────────────────────────────────────────────────────
-const CAT_COLORS: Record<string, string> = {
-  IT:           'bg-gray-100 text-gray-600',
-  Construction: 'bg-gray-100 text-gray-600',
-  Medical:      'bg-gray-100 text-gray-600',
-  Consultancy:  'bg-gray-100 text-gray-600',
-  Goods:        'bg-gray-100 text-gray-600',
-};
-
-const SOURCE_COLORS: Record<string, string> = {
-  'Umucyo (Gov)': 'bg-emerald-100 text-emerald-700',
-};
-
-// ── Tender card ───────────────────────────────────────────────────────────────
-function TenderCard({
-  tender, selected, generating, hasProposal, onClick,
-}: {
-  tender: Tender; selected: boolean; generating: boolean; hasProposal: boolean; onClick: () => void;
-}) {
-  const tag = Object.keys(CAT_COLORS).find(k =>
-    tender.title?.toLowerCase().includes(k.toLowerCase()) ||
-    tender.description?.toLowerCase().includes(k.toLowerCase())
+// -- Toast ---------------------------------------------------------------------
+function Toast({ message, visible }: { message: string; visible: boolean }) {
+  return (
+    <div className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] transition-all duration-300 ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 pointer-events-none'}`}>
+      <div className="bg-[#0F172A] text-white text-[12px] font-medium px-4 py-2 rounded-full flex items-center gap-2" style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.25)' }}>
+        <span className="w-1.5 h-1.5 rounded-full bg-[#0066FF] shrink-0" />
+        {message}
+      </div>
+    </div>
   );
-  const proposalReady = selected && hasProposal;
+}
+
+// -- Stable match % (deterministic hash of tender id) -------------------------
+function stableMatchPct(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) {
+    h = (Math.imul(31, h) + id.charCodeAt(i)) | 0;
+  }
+  return 82 + (Math.abs(h) % 16); // always 82�97
+}
+
+// -- Smart tender tag from title/description -----------------------------------
+function tenderTag(tender: { title?: string; description?: string; source?: string }): string {
+  const text = ((tender.title || '') + ' ' + (tender.description || '')).toLowerCase();
+  if (/software|app|system|portal|ict|digital|data|cyber|network|server|web/.test(text)) return 'SFT';
+  if (/construct|build|infrastructure|road|bridge|rehab|civil|works/.test(text)) return 'CON';
+  if (/medical|hospital|health|clinic|pharmacy|diagnostic|lab/.test(text)) return 'MED';
+  if (/consult|advisory|study|feasib|research|technical assist|training/.test(text)) return 'CNS';
+  if (/supply|goods|equipment|material|furniture|vehicle|fleet/.test(text)) return 'SUP';
+  if (/it|technology|telecom|satellit|radio|broadcast/.test(text)) return 'IT';
+  if (tender.source === 'Umucyo (Gov)') return 'GOV';
+  return 'TND';
+}
+
+// -- Sources -------------------------------------------------------------------
+const ALL_SOURCES = [
+  { key: 'all',           label: 'All sources',       icon: <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path strokeLinecap="round" d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg> },
+  { key: 'ImvahoNshya',   label: 'ImvahoNshya',       icon: <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10l6 6v8a2 2 0 01-2 2z"/><polyline points="17 2 17 8 23 8"/></svg> },
+  { key: 'Umuseke',       label: 'Umuseke',           icon: <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M4 11a9 9 0 019 9"/><path d="M4 4a16 16 0 0116 16"/><circle cx="5" cy="19" r="1" fill="currentColor" stroke="none"/></svg> },
+  { key: 'Umucyo (Gov)',  label: 'RPPA e-Procurement',icon: <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M2 20h20M4 20V10l8-7 8 7v10"/></svg> },
+  { key: 'Job in Rwanda', label: 'Job in Rwanda',     icon: <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path strokeLinecap="round" strokeLinejoin="round" d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg> },
+  { key: 'New Times Jobs',label: 'New Times Jobs',    icon: <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 22h16a2 2 0 002-2V4a2 2 0 00-2-2H8L4 6v14a2 2 0 002 2z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg> },
+];
+
+// -- Tender card ---------------------------------------------------------------
+const SOURCE_COLORS: Record<string, string> = {
+  'Umucyo (Gov)': 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+};
+
+function TenderCard({
+  tender, selected, generating, hasProposal, onGenerate, onView,
+}: {
+  tender: Tender; selected: boolean; generating: boolean; hasProposal: boolean;
+  onGenerate: () => void; onView: () => void;
+}) {
+  const matchPct = stableMatchPct(tender.id || tender.title || '');
+  const tag = tenderTag(tender);
 
   return (
-    <div
-      onClick={onClick}
-      className={`group relative bg-white rounded-xl px-5 py-4 cursor-pointer transition-all border ${
-        selected
-          ? 'border-transparent shadow-md shadow-blue-50'
-          : 'border-transparent shadow-sm hover:shadow-md hover:shadow-blue-50/60'
-      }`}
-    >
+    <article className={`rounded-2xl border p-4 transition-all duration-150 ${selected ? 'border-[#CBD5E1] bg-[#F5F7FA]' : 'border-[#E2E8F0] bg-white hover:bg-[#F5F7FA] hover:border-[#CBD5E1]'}`}>
       {/* Top row */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          {/* Tags row */}
-          <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${tag ? CAT_COLORS[tag] : 'bg-gray-100 text-gray-600'}`}>
-              {tag || 'Tender'}
-            </span>
-            {tender.organization && tender.organization !== 'Not specified' && (
-              <span className="text-[11px] font-medium text-gray-500 truncate max-w-[160px]">
-                {tender.organization}
-              </span>
-            )}
-          </div>
-          {/* Title */}
-          <p className="text-sm font-semibold text-gray-900 leading-snug line-clamp-2">{tender.title}</p>
-          {/* Description — hide when proposal ready */}
-          {!proposalReady && (
-            <p className="text-xs text-gray-400 mt-1.5 line-clamp-2 leading-relaxed">{tender.description}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] px-2 py-0.5 rounded-md shrink-0">
+            {tag}
+          </span>
+          {tender.organization && tender.organization !== 'Not specified' && (
+            <span className="text-[12.5px] font-medium text-[#475569] truncate">{tender.organization}</span>
           )}
+          <span className="hidden sm:inline-flex items-center font-mono text-[10px] font-medium text-[#64748B] bg-[#F1F5F9] border border-[#E2E8F0] px-1.5 py-0.5 rounded-md tabular-nums shrink-0">
+            {matchPct}% Match
+          </span>
         </div>
-
-        {/* Action buttons */}
-        <div className="shrink-0 flex items-center gap-1.5 mt-0.5">
-          {!proposalReady && (
-            <a
-              href={tender.url} target="_blank" rel="noopener noreferrer"
-              onClick={e => e.stopPropagation()}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-gray-400 hover:text-white text-xs font-medium transition-colors rounded-lg hover:bg-blue-600"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-              </svg>
-              View
-            </a>
-          )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={onView}
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#475569] hover:text-[#0F172A] bg-white hover:bg-[#F5F7FA] border border-[#E2E8F0] px-2.5 py-1.5 rounded-2xl transition"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+            </svg>
+            View
+          </button>
           {generating ? (
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg">
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white bg-[#0066FF] px-3 py-1.5 rounded-2xl">
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
               </svg>
-              Generating...
+              Generating�
             </span>
-          ) : proposalReady ? (
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 text-white text-xs font-semibold rounded-lg">
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+          ) : selected && hasProposal ? (
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white bg-emerald-500 px-3 py-1.5 rounded-2xl">
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/>
               </svg>
               Generated
             </span>
           ) : (
-            <span className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg group-hover:bg-blue-700 transition-colors">
-              Generate
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+            <button
+              onClick={onGenerate}
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white bg-[#0066FF] hover:bg-[#0052CC] px-3 py-1.5 rounded-2xl transition"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
               </svg>
-            </span>
+              Generate
+            </button>
           )}
         </div>
       </div>
 
+      {/* Title */}
+      <h2
+        onClick={onView}
+        className="font-display font-bold text-[15px] tracking-[-0.015em] text-[#0F172A] hover:text-[#0066FF] leading-snug mb-1.5 cursor-pointer transition-colors line-clamp-2"
+      >
+        {tender.title}
+      </h2>
+      {!(selected && hasProposal) && (
+        <p className="text-[12px] text-[#475569] mb-3.5 line-clamp-2">{tender.description}</p>
+      )}
+
       {/* Bottom row */}
-      <div className="mt-3 flex items-center justify-between">
-        <span className="text-[11px] text-gray-400">{tender.deadline}</span>
-        <div className="flex items-center gap-1.5">
-          {tender.source && (
-            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md ${SOURCE_COLORS[tender.source] ?? 'bg-gray-100 text-gray-500'}`}>
-              {tender.source}
+      <div className="flex items-center justify-between pt-2.5 border-t border-[#E2E8F0]/70">
+        <span className="font-mono text-[11.5px] text-[#94A3B8] tabular-nums">{tender.deadline || 'Not specified'}</span>
+        {tender.source && (
+          <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-md ${SOURCE_COLORS[tender.source] ?? 'bg-[#F5F7FA] text-[#475569] border border-[#E2E8F0]'}`}>
+            {tender.source}
+          </span>
+        )}
+      </div>
+    </article>
+  );
+}
+
+// -- Slide-Over Drawer ---------------------------------------------------------
+function TenderDrawer({ tender, onClose, onGenerate }: { tender: Tender; onClose: () => void; onGenerate: () => void }) {
+  const matchPct = stableMatchPct(tender.id || tender.title || '');
+  const tag = tenderTag(tender);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      style={{ background: 'rgba(15,23,42,0.25)', backdropFilter: 'blur(1px)' }}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="bg-white w-full max-w-xl h-full border-l border-[#E2E8F0] flex flex-col animate-bento-in" style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.08)' }}>
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] px-2 py-0.5 rounded-md">
+              {tag}
             </span>
+            <span className="font-mono text-[11px] font-semibold bg-emerald-500 text-white border border-emerald-600 px-2 py-0.5 rounded-md tabular-nums">
+              {matchPct}% Match
+            </span>
+            <span className="font-mono text-[11px] text-[#94A3B8]">{tender.source}</span>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-2xl text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA] transition">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+          <div>
+            {tender.organization && tender.organization !== 'Not specified' && (
+              <p className="text-[12.5px] font-semibold text-[#0066FF] mb-1">{tender.organization}</p>
+            )}
+            <h3 className="font-bold text-[18px] tracking-[-0.02em] text-[#0F172A] leading-snug mb-2">{tender.title}</h3>
+            <p className="font-mono text-[11.5px] text-[#475569] tabular-nums">{tender.deadline || 'Deadline not specified'}</p>
+          </div>
+
+          {/* 3-cell metadata */}
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="p-3 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0]">
+              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#94A3B8]">Source</p>
+              <p className="text-[12.5px] font-semibold text-[#0F172A] mt-1">{tender.source || '�'}</p>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0]">
+              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#94A3B8]">Deadline</p>
+              <p className="font-mono text-[12px] font-semibold text-[#0F172A] mt-1 tabular-nums">{tender.deadline || 'N/A'}</p>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#EFF6FF]/60 border border-[#DBEAFE]">
+              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#0066FF]">Status</p>
+              <p className="text-[12.5px] font-semibold text-[#0F172A] mt-1">
+                {tender.deadline?.toLowerCase().includes('closed') ? 'Closed' : 'Open'}
+              </p>
+            </div>
+          </div>
+
+          {/* Description */}
+          <div className="space-y-2">
+            <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8]">Official Tender Notice & Scope</h4>
+            <div className="text-[13px] text-[#0F172A] leading-relaxed bg-[#F5F7FA] p-4 rounded-2xl border border-[#E2E8F0]">
+              {tender.description || 'No description available.'}
+            </div>
+          </div>
+
+          {/* Requirements */}
+          {tender.requirements && (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8]">Mandatory Eligibility & Submission Checklist</h4>
+              <ul className="space-y-2">
+                {tender.requirements.split('\n').filter(r => r.trim()).map((req, i) => (
+                  <li key={i} className="flex items-start gap-2.5 text-[12.5px] text-[#0F172A] bg-[#F5F7FA] border border-[#E2E8F0] px-3.5 py-2.5 rounded-2xl">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#0066FF] shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <span>{cleanLine(req)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
+
+          {/* External link */}
+          {tender.url && (
+            <a href={tender.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0066FF] hover:text-[#0052CC] transition">
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+              </svg>
+              View original notice
+            </a>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-[#E2E8F0] bg-[#F5F7FA] flex items-center justify-between gap-3 shrink-0">
+          <button onClick={onClose} className="px-4 py-2 rounded-2xl text-[13px] font-medium text-[#475569] hover:text-[#0F172A] hover:bg-slate-200/70 transition">
+            Close
+          </button>
+          <button
+            onClick={() => { onGenerate(); onClose(); }}
+            className="bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium text-[13px] px-5 py-2 rounded-2xl inline-flex items-center gap-2 transition"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            Generate AI Proposal
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-// ── Sources ───────────────────────────────────────────────────────────────────
-const ALL_SOURCES = [
-  { key: 'Job in Rwanda',  label: 'Job in Rwanda' },
-  { key: 'Umucyo (Gov)',   label: 'Umucyo (Gov)' },
-  { key: 'New Times Jobs', label: 'New Times Jobs' },
-  { key: 'ImvahoNshya',   label: 'ImvahoNshya' },
-];
+// -- Parse AI markdown into 4 named sections ----------------------------------
+type ProposalSections = {
+  execSummary: string;
+  methodology: string;
+  personnel: string;
+  financial: string;
+  raw: string;
+};
 
-// ── Floating Action Button ─────────────────────────────────────────────────
-function FAB({ hidden }: { hidden?: boolean }) {
-  const router = useRouter();
+function parseProposalSections(markdown: string): ProposalSections {
+  const lines = markdown.split('\n');
+  const sections: ProposalSections = { execSummary: '', methodology: '', personnel: '', financial: '', raw: markdown };
 
-  const actions = [
-    {
-      label: 'Analyse Tender',
-      icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="11" cy="11" r="8"/><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35"/>
-        </svg>
-      ),
-      href: '/dashboard/analyse',
-    },
-    {
-      label: 'My Proposals',
-      icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
-        </svg>
-      ),
-      href: '/dashboard/proposals',
-    },
-    {
-      label: 'Form Filler',
-      icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-        </svg>
-      ),
-      href: '/dashboard/form-filler',
-    },
-    {
-      label: 'Custom Proposal',
-      icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-        </svg>
-      ),
-      href: '?custom=1',
-    },
+  // Keywords that map to each section
+  const execKw   = /executive\s*summary|introduction|cover\s*letter|overview/i;
+  const methKw   = /methodology|technical\s*approach|workplan|work\s*plan|scope\s*of\s*work|approach/i;
+  const persKw   = /personnel|team|qualif|staff|key\s*person|proposed\s*team/i;
+  const finKw    = /financial|budget|pricing|cost|schedule|deliverable|payment/i;
+
+  let current: keyof Omit<ProposalSections, 'raw'> | null = null;
+  const buckets: Record<string, string[]> = { execSummary: [], methodology: [], personnel: [], financial: [] };
+
+  for (const line of lines) {
+    const isHeading = /^#{1,3}\s/.test(line);
+    if (isHeading) {
+      const text = line.replace(/^#{1,3}\s+/, '').toLowerCase();
+      if (execKw.test(text))   { current = 'execSummary'; continue; }
+      if (methKw.test(text))   { current = 'methodology'; continue; }
+      if (persKw.test(text))   { current = 'personnel';   continue; }
+      if (finKw.test(text))    { current = 'financial';   continue; }
+      // heading not matched � push to current bucket or fall through
+    }
+    if (current) buckets[current].push(line);
+  }
+
+  sections.execSummary = buckets.execSummary.join('\n').trim();
+  sections.methodology = buckets.methodology.join('\n').trim();
+  sections.personnel   = buckets.personnel.join('\n').trim();
+  sections.financial   = buckets.financial.join('\n').trim();
+
+  // If parsing found nothing (the AI used different headings), fall back to
+  // splitting the document into 4 roughly equal quarters
+  const totalLines = lines.filter(l => l.trim()).length;
+  const allEmpty = !sections.execSummary && !sections.methodology && !sections.personnel && !sections.financial;
+  if (allEmpty && totalLines > 4) {
+    const bodyLines = lines.filter(l => l.trim());
+    const q = Math.ceil(bodyLines.length / 4);
+    sections.execSummary = bodyLines.slice(0, q).join('\n');
+    sections.methodology = bodyLines.slice(q, q * 2).join('\n');
+    sections.personnel   = bodyLines.slice(q * 2, q * 3).join('\n');
+    sections.financial   = bodyLines.slice(q * 3).join('\n');
+  }
+
+  return sections;
+}
+
+// -- Proposal Studio -----------------------------------------------------------
+const TONES = ['Formal RPPA', 'Executive Concise', 'Technical Detail'] as const;
+type Tone = typeof TONES[number];
+
+function ProposalStudio({
+  proposal, generating, selectedTender, chatInput, setChatInput, chatLoading, onSendChat, onRegenerate,
+}: {
+  proposal: string; generating: boolean; selectedTender: Tender | null;
+  chatInput: string; setChatInput: (v: string) => void; chatLoading: boolean;
+  onSendChat: () => void;
+  onRegenerate: (sectionKey: string, instruction: string) => void;
+}) {
+  const [streamPct, setStreamPct]   = useState(0);
+  const [streamStage, setStreamStage] = useState('Analysing tender requirements�');
+  const streamRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const [tone, setTone] = useState<Tone>('Formal RPPA');
+  const [sections, setSections] = useState<ProposalSections | null>(null);
+  const [regenLoading, setRegenLoading] = useState<string | null>(null);
+
+  // Parse proposal into sections whenever it changes
+  useEffect(() => {
+    if (proposal && !generating) {
+      setSections(parseProposalSections(proposal));
+    } else if (!proposal) {
+      setSections(null);
+    }
+  }, [proposal, generating]);
+
+  // Streaming animation
+  useEffect(() => {
+    if (generating) {
+      setStreamPct(0);
+      let pct = 0;
+      const stages = ['Analysing tender requirements�', 'Injecting compliance credentials�', 'Finalizing financial schedule�'];
+      streamRef.current = setInterval(() => {
+        pct = Math.min(99, pct + Math.random() * 4 + 1);
+        setStreamPct(Math.round(pct));
+        setStreamStage(stages[pct < 40 ? 0 : pct < 80 ? 1 : 2]);
+      }, 160);
+    } else {
+      if (streamRef.current) clearInterval(streamRef.current);
+      setStreamPct(100);
+    }
+    return () => { if (streamRef.current) clearInterval(streamRef.current); };
+  }, [generating]);
+
+  const handleSectionRegen = async (key: string, label: string) => {
+    setRegenLoading(key);
+    const instruction = `Rewrite only the "${label}" section of the proposal${tone !== 'Formal RPPA' ? ` using a ${tone} tone` : ''}.`;
+    await onRegenerate(key, instruction);
+    setRegenLoading(null);
+  };
+
+  // -- Empty state --------------------------------------------------------
+  if (!generating && !proposal) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center studio-dot-grid" style={{ minHeight: 440 }}>
+        <div className="w-12 h-12 rounded-2xl bg-white border border-[#E2E8F0] flex items-center justify-center text-[#94A3B8] mb-3.5" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+          <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.75">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+        <p className="font-semibold text-[14px] text-[#475569] mb-1">Click a tender to generate a proposal</p>
+        <p className="text-[12px] text-[#94A3B8] max-w-[270px] leading-relaxed">
+          Select any tender on the left and click Generate to draft a tailored technical &amp; financial bid.
+        </p>
+      </div>
+    );
+  }
+
+  // -- Streaming state ----------------------------------------------------
+  if (generating) {
+    return (
+      <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="p-3.5 rounded-2xl bg-[#EFF6FF]/60 border border-[#DBEAFE] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#0066FF] animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            <span className="text-[12.5px] font-medium text-[#0066FF]">{streamStage}</span>
+          </div>
+          <span className="font-mono text-[11px] font-semibold text-[#0066FF] tabular-nums">{streamPct}%</span>
+        </div>
+        <div className="p-4 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] space-y-2.5">
+          <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#94A3B8]">Drafting executive response</p>
+          <p className="text-[12.5px] text-[#0F172A] leading-relaxed min-h-[96px]">
+            {selectedTender ? `Preparing bid for: ${selectedTender.title?.slice(0, 80)}�` : 'Generating proposal�'}
+            <span className="inline-block w-2 h-4 bg-[#0066FF] ml-1 animate-pulse align-middle rounded-sm" />
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // -- Active structured proposal -----------------------------------------
+  const sectionDefs: { key: keyof Omit<ProposalSections,'raw'>; label: string; num: string }[] = [
+    { key: 'execSummary', label: 'Executive Summary',                  num: '1.' },
+    { key: 'methodology', label: 'Technical Methodology & Workplan',   num: '2.' },
+    { key: 'personnel',   label: 'Key Personnel & Qualifications',     num: '3.' },
+    { key: 'financial',   label: 'Financial & Compliance Schedule',    num: '4.' },
   ];
 
   return (
-    <div className={`fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2 group transition-all duration-300 ${hidden ? 'opacity-0 pointer-events-none translate-y-4' : 'opacity-100 translate-y-0'}`}>
-      {/* Action items — visible on group hover */}
-      <div className="flex flex-col items-end gap-2 mb-1 pointer-events-none opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto transition-all duration-200">
-        {actions.map((action) => (
-          <button
-            key={action.label}
-            onClick={() => router.push(action.href)}
-            className="flex items-center gap-2.5 px-4 py-2.5 bg-white text-gray-700 text-xs font-semibold rounded-xl shadow-lg hover:bg-blue-600 hover:text-white transition-all whitespace-nowrap"
-          >
-            {action.icon}
-            {action.label}
-          </button>
-        ))}
-      </div>
+    <div className="flex-1 overflow-y-auto">
+      <div className="p-4 space-y-4 pb-24">
 
-      {/* Main FAB button with text */}
-      <button
-        className="flex items-center gap-2 px-5 py-3 rounded-full bg-blue-600 text-white text-sm font-semibold shadow-xl hover:bg-blue-700 transition-all"
-        aria-label="Quick actions"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-        </svg>
-        Quick Actions
-      </button>
+        {/* Context + compliance banner */}
+        {selectedTender && (
+          <div className="p-3.5 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium bg-white text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">RDB ?</span>
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium bg-white text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">Tax Clearance ?</span>
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium bg-white text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">RSSB ?</span>
+            </div>
+            <h3 className="font-bold text-[13px] text-[#0F172A] leading-snug line-clamp-2">{selectedTender.title}</h3>
+          </div>
+        )}
+
+        {/* Tone selector */}
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">Proposal Tone</span>
+          <div className="flex items-center gap-1 bg-[#F5F7FA] p-0.5 rounded-2xl border border-[#E2E8F0]">
+            {TONES.map(t => (
+              <button
+                key={t}
+                onClick={() => setTone(t)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-medium transition ${
+                  tone === t ? 'bg-white text-[#0066FF] border border-[#DBEAFE] font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 4 Structured Sections */}
+        {sectionDefs.map(({ key, label, num }) => (
+          <div key={key} className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#475569]">
+                {num} {label}
+              </h4>
+              <button
+                onClick={() => handleSectionRegen(key, label)}
+                disabled={regenLoading === key}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0066FF] hover:text-[#0052CC] disabled:opacity-50 transition"
+              >
+                {regenLoading === key ? (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                  </svg>
+                ) : (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4"/>
+                  </svg>
+                )}
+                <span>Regenerate</span>
+              </button>
+            </div>
+            <div
+              contentEditable
+              suppressContentEditableWarning
+              className="text-[12.5px] text-[#0F172A] leading-relaxed p-3.5 rounded-2xl bg-white border border-[#E2E8F0] focus:outline-none focus:border-[#0066FF] transition min-h-[64px]"
+            >
+              {sections?.[key] ? (
+                <ProposalRenderer content={sections[key] as string} />
+              ) : (
+                <span className="text-[#94A3B8] italic text-[12px]">No content parsed for this section.</span>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {/* Chat refinement */}
+        <div className="p-3 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] space-y-2">
+          <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#94A3B8]">Refine with AI</p>
+          <div className="flex gap-2">
+            <input
+              type="text" value={chatInput} onChange={e => setChatInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !chatLoading) onSendChat(); }}
+              placeholder={`e.g. Make it more ${tone === 'Executive Concise' ? 'concise' : 'formal'}, add local references�`}
+              disabled={chatLoading}
+              className="flex-1 text-[12px] px-3 py-2 bg-white border border-[#E2E8F0] rounded-2xl focus:outline-none focus:border-[#0066FF] transition"
+            />
+            <button
+              onClick={onSendChat} disabled={chatLoading || !chatInput.trim()}
+              className="px-3 py-2 bg-[#0066FF] text-white text-[12px] font-semibold rounded-2xl hover:bg-[#0052CC] disabled:opacity-50 transition shrink-0"
+            >
+              {chatLoading ? (
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                </svg>
+              )}
+            </button>
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 }
 
-// ── Main content ──────────────────────────────────────────────────────────────
+// -- Main content --------------------------------------------------------------
 function DashboardContent() {
   const params = useSearchParams();
+  const router = useRouter();
+
   const [tenders, setTenders] = useState<Tender[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -326,8 +655,6 @@ function DashboardContent() {
   const [searchInput, setSearchInput] = useState('');
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
-  const [panelWidth, setPanelWidth] = useState(480);
-  const [paymentStatus, setPaymentStatus] = useState<'success' | 'failed' | 'pending' | null>(null);
   const [profile, setProfile] = useState<{
     company_name?: string; company_address?: string; company_email?: string; company_bio?: string;
     required_documents?: string[]; former_clients?: { name: string; project: string }[];
@@ -337,57 +664,45 @@ function DashboardContent() {
   const [customText, setCustomText] = useState('');
   const [customGenerating, setCustomGenerating] = useState(false);
   const [customProposal, setCustomProposal] = useState('');
-  const [sourcesOpen, setSourcesOpen] = useState(false);
-  const isResizing = useRef(false);
+  const [customChatInput, setCustomChatInput] = useState('');
+  const [customChatLoading, setCustomChatLoading] = useState(false);
 
-  const router = useRouter();
-  const sourcesParam = params.get('sources') || '';
-  const selectedSources = sourcesParam ? sourcesParam.split(',') : [];
-  const allSourcesSelected = selectedSources.length === 0;
-  const filterBySource = (list: Tender[]) =>
-    !selectedSources.length ? list : list.filter(t => selectedSources.includes(t.source));
+  // Header bar state
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [selectedSource, setSelectedSource] = useState('all');
+  const [sortOrder, setSortOrder] = useState<'newest' | 'closing'>('newest');
+  const [paymentStatus, setPaymentStatus] = useState<'success' | 'failed' | 'pending' | null>(null);
+
+  // Center tabs
+  const [centerTab, setCenterTab] = useState<'feed' | 'saved'>('feed');
+
+  // Slide-over drawer
+  const [drawerTender, setDrawerTender] = useState<Tender | null>(null);
+
+  // Toast
+  const [toast, setToast] = useState({ message: '', visible: false });
+  const toastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = (msg: string) => {
+    if (toastRef.current) clearTimeout(toastRef.current);
+    setToast({ message: msg, visible: true });
+    toastRef.current = setTimeout(() => setToast(t => ({ ...t, visible: false })), 2400);
+  };
+
+  // Quick actions popover
+  const [qaOpen, setQaOpen] = useState(false);
+
+  const sourceMenuRef = useRef<HTMLDivElement>(null);
+  const qaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!sourcesOpen) return;
     const handler = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('[data-sources-dropdown]')) setSourcesOpen(false);
+      if (sourceMenuRef.current && !sourceMenuRef.current.contains(e.target as Node)) setSourceOpen(false);
+      if (qaRef.current && !qaRef.current.contains(e.target as Node)) setQaOpen(false);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [sourcesOpen]);
-
-  const toggleSource = (key: string) => {
-    const url = new URL(window.location.href);
-    if (allSourcesSelected) {
-      const next = ALL_SOURCES.map(s => s.key).filter(k => k !== key);
-      url.searchParams.set('sources', next.join(','));
-    } else {
-      const current = new Set(selectedSources);
-      if (current.has(key)) { current.delete(key); } else { current.add(key); }
-      if (current.size === ALL_SOURCES.length || current.size === 0) {
-        url.searchParams.delete('sources');
-      } else {
-        url.searchParams.set('sources', [...current].join(','));
-      }
-    }
-    router.push('/dashboard?' + url.searchParams.toString());
-  };
-
-  const selectAllSources = () => {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('sources');
-    router.push('/dashboard?' + url.searchParams.toString());
-  };
-
-  const startResize = (e: React.MouseEvent) => {
-    isResizing.current = true;
-    const startX = e.clientX; const startW = panelWidth;
-    const onMove = (ev: MouseEvent) => { if (!isResizing.current) return; setPanelWidth(Math.max(380, Math.min(960, startW + (startX - ev.clientX)))); };
-    const onUp = () => { isResizing.current = false; window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  };
+  }, []);
 
   useEffect(() => {
     const p = params.get('payment');
@@ -462,7 +777,8 @@ function DashboardContent() {
         }),
       });
       const data = await res.json();
-      if (data.success) { setProposal(data.proposal); } else { setError(data.error || 'Failed.'); }
+      if (data.success) { setProposal(data.proposal); showToast('Proposal ready'); }
+      else { setError(data.error || 'Failed.'); }
     } catch { setError('Error.'); } finally { setGenerating(false); }
   };
 
@@ -475,8 +791,8 @@ function DashboardContent() {
         body: JSON.stringify({ proposal, instruction: chatInput }),
       });
       const data = await res.json();
-      if (data.success) { setProposal(data.proposal); setChatInput(''); }
-      else setError(data.error || 'Failed to update proposal.');
+      if (data.success) { setProposal(data.proposal); setChatInput(''); showToast('Proposal updated'); }
+      else setError(data.error || 'Failed to update.');
     } catch { setError('Network error.'); } finally { setChatLoading(false); }
   };
 
@@ -492,419 +808,494 @@ function DashboardContent() {
         body: JSON.stringify({ tenderDetails: customText, requirements: customText, tenderName: 'Custom Proposal' }),
       });
       const data = await res.json();
-      if (data.success) { setCustomProposal(data.proposal); } else { setError(data.error || 'Failed.'); }
+      if (data.success) { setCustomProposal(data.proposal); showToast('Custom proposal ready'); }
+      else { setError(data.error || 'Failed.'); }
     } catch { setError('Error generating proposal.'); } finally { setCustomGenerating(false); }
   };
 
-  const visibleTenders = filterBySource(tenders);
-  const open = visibleTenders.filter(t => !t.deadline?.toLowerCase().includes('closed'));
-  const closed = visibleTenders.filter(t => t.deadline?.toLowerCase().includes('closed'));
+  const sendCustomChat = async () => {
+    if (!customChatInput.trim() || !customProposal) return;
+    setCustomChatLoading(true);
+    try {
+      const res = await fetch('/api/adjust-proposal', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proposal: customProposal, instruction: customChatInput }),
+      });
+      const data = await res.json();
+      if (data.success) { setCustomProposal(data.proposal); setCustomChatInput(''); }
+    } catch { /* ignore */ } finally { setCustomChatLoading(false); }
+  };
 
-  // ── Custom proposal mode ────────────────────────────────────────────────────
+  // Filtering
+  const filteredTenders = tenders.filter(t => {
+    const srcOk = selectedSource === 'all' || t.source === selectedSource;
+    const q = searchInput.toLowerCase().trim();
+    const qOk = !q || t.title?.toLowerCase().includes(q) || t.description?.toLowerCase().includes(q) || t.organization?.toLowerCase().includes(q);
+    return srcOk && qOk;
+  });
+
+  const sortedTenders = [...filteredTenders].sort((a, b) => {
+    if (sortOrder === 'closing') {
+      const aClosed = a.deadline?.toLowerCase().includes('closed');
+      const bClosed = b.deadline?.toLowerCase().includes('closed');
+      if (aClosed && !bClosed) return 1;
+      if (!aClosed && bClosed) return -1;
+    }
+    return 0;
+  });
+
+  const openTenders = sortedTenders.filter(t => !t.deadline?.toLowerCase().includes('closed'));
+  const closedTenders = sortedTenders.filter(t => t.deadline?.toLowerCase().includes('closed'));
+
+  const selectedSourceLabel = ALL_SOURCES.find(s => s.key === selectedSource)?.label ?? 'All sources';
+
+  // -- Custom proposal mode ----------------------------------------------
   if (customMode) return (
-    <div className="flex-1 flex flex-col overflow-hidden">
+    <div className="flex flex-col gap-3 lg:h-full lg:overflow-hidden">
       {/* Header */}
-      <header className="bg-white border-b border-gray-100 px-6 py-3.5 flex items-center gap-4 shrink-0 shadow-sm">
+      <header className="bg-white rounded-2xl border border-[#E2E8F0] px-4 py-3 flex items-center gap-3 shrink-0" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
         <button
           onClick={() => { setCustomMode(false); setCustomProposal(''); setCustomText(''); window.history.replaceState({}, '', '/dashboard'); fetchTenders(''); }}
-          className="flex items-center gap-1.5 text-gray-500 hover:text-blue-600 text-sm font-medium transition-colors"
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#475569] hover:text-[#0066FF] transition"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><polyline points="15 18 9 12 15 6"/></svg>
           Back
         </button>
-        <div className="w-px h-4 bg-gray-200" />
-        <h1 className="text-sm font-semibold text-gray-800">Custom Proposal Generator</h1>
+        <div className="w-px h-4 bg-[#E2E8F0]" />
+        <h1 className="text-[13px] font-semibold text-[#0F172A]">Custom Brief-to-Proposal Generator</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="max-w-5xl mx-auto flex flex-col md:flex-row gap-5">
+      <div className="flex-1 overflow-y-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {/* Input */}
-          <div className="flex-1 flex flex-col gap-4">
-            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 flex flex-col gap-3">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Tender Details</p>
-              <textarea
-                value={customText} onChange={e => setCustomText(e.target.value)}
-                placeholder="Paste the full tender description, requirements, scope of work, deadlines, etc..."
-                className="min-h-64 w-full p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300 focus:border-gray-300 resize-none"
-              />
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 flex flex-col gap-3" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+            <div>
+              <h3 className="font-semibold text-[14px] text-[#0F172A]">Blank Brief-to-Proposal</h3>
+              <p className="text-[12px] text-[#475569] mt-0.5">Paste any offline tender notice, ToR, or RFP summary.</p>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#475569] mb-1">Procuring Entity</label>
+                <input type="text" placeholder="e.g. Ministry of ICT & Innovation" className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-[13px] focus:outline-none focus:border-[#0066FF] transition" />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-semibold text-[#475569] mb-1">Tender Title or Scope Brief</label>
+                <textarea
+                  value={customText} onChange={e => setCustomText(e.target.value)}
+                  rows={8}
+                  placeholder="Paste terms of reference, scope of works, or deliverables..."
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-[13px] focus:outline-none focus:border-[#0066FF] resize-none transition"
+                />
+              </div>
               <button
                 onClick={generateCustomProposal} disabled={customGenerating || !customText.trim()}
-                className="self-start flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                className="inline-flex items-center gap-2 bg-[#0066FF] hover:bg-[#0052CC] disabled:opacity-50 text-white font-medium text-[13px] px-5 py-2.5 rounded-2xl transition"
               >
                 {customGenerating ? (
-                  <>
-                    <span className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-white border-t-transparent" />
-                    Generating...
-                  </>
+                  <><svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>Generating�</>
                 ) : (
-                  <>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-                    </svg>
-                    Generate Proposal
-                  </>
+                  <><svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Generate Custom Proposal</>
                 )}
               </button>
-              {error && <p className="text-xs text-red-600 bg-red-50 px-3 py-2 rounded-lg">{error}</p>}
+              {error && <p className="text-[12px] text-red-600 bg-red-50 px-3 py-2 rounded-2xl">{error}</p>}
             </div>
           </div>
 
           {/* Output */}
           {(customGenerating || customProposal) && (
-            <div className="flex-1 flex flex-col gap-4">
-              <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 flex flex-col gap-3">
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Generated Proposal</p>
-                {customGenerating ? (
-                  <div className="flex items-center justify-center h-40">
-                    <div className="animate-spin rounded-full h-10 w-10 border-4 border-blue-600 border-t-transparent" />
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 flex flex-col gap-3" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">Generated Proposal</p>
+                {customProposal && (
+                  <div className="flex gap-1.5">
+                    <button onClick={() => { navigator.clipboard.writeText(customProposal); showToast('Copied'); }} className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] bg-[#F5F7FA] border border-[#E2E8F0] px-2 py-1 rounded-lg transition">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                      Copy
+                    </button>
+                    <button onClick={() => downloadDocx(customProposal, 'Custom_Proposal')} className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066FF] bg-[#EFF6FF] border border-[#DBEAFE] px-2 py-1 rounded-lg transition hover:bg-[#DBEAFE]/70">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                      Export .DOCX
+                    </button>
                   </div>
-                ) : (
-                  <>
-                    <div className="bg-gray-50 border border-gray-100 rounded-lg p-4 text-sm text-gray-700 overflow-y-auto max-h-[56vh]">
-                      <ProposalRenderer content={customProposal} />
-                    </div>
-                    {/* Chat refine */}
-                    <div className="flex gap-2 p-2 bg-gray-50 border border-gray-200 rounded-lg">
-                      <input
-                        type="text" value={chatInput} onChange={e => setChatInput(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') { if (!chatInput.trim() || !customProposal) return; setChatLoading(true); fetch('/api/adjust-proposal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proposal: customProposal, instruction: chatInput }) }).then(r => r.json()).then(d => { if (d.success) { setCustomProposal(d.proposal); setChatInput(''); } }).finally(() => setChatLoading(false)); } }}
-                        placeholder="Refine your proposal..." disabled={chatLoading}
-                        className="flex-1 text-xs px-3 py-2 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      />
-                      <button
-                        disabled={chatLoading || !chatInput.trim()}
-                        onClick={() => { if (!chatInput.trim() || !customProposal) return; setChatLoading(true); fetch('/api/adjust-proposal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proposal: customProposal, instruction: chatInput }) }).then(r => r.json()).then(d => { if (d.success) { setCustomProposal(d.proposal); setChatInput(''); } }).finally(() => setChatLoading(false)); }}
-                        className="px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
-                      >{chatLoading ? '...' : 'Send'}</button>
-                    </div>
-                    <div className="flex gap-2">
-                      <button onClick={() => navigator.clipboard.writeText(customProposal)} className="flex-1 py-2.5 bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-200 transition-colors">Copy</button>
-                      <button onClick={() => downloadDocx(customProposal, 'Custom_Proposal')} className="flex-1 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors">Download DOCX</button>
-                    </div>
-                  </>
                 )}
               </div>
+              {customGenerating ? (
+                <div className="flex items-center justify-center h-40">
+                  <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0066FF] border-t-transparent" />
+                </div>
+              ) : (
+                <>
+                  <div className="bg-[#F5F7FA] border border-[#E2E8F0] rounded-2xl p-4 overflow-y-auto max-h-[50vh]">
+                    <ProposalRenderer content={customProposal} />
+                  </div>
+                  {/* Chat refine */}
+                  <div className="flex gap-2 p-2.5 bg-[#F5F7FA] border border-[#E2E8F0] rounded-2xl">
+                    <input
+                      type="text" value={customChatInput} onChange={e => setCustomChatInput(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter' && !customChatLoading) sendCustomChat(); }}
+                      placeholder="Refine your proposal�" disabled={customChatLoading}
+                      className="flex-1 text-[12px] px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0066FF] transition"
+                    />
+                    <button onClick={sendCustomChat} disabled={customChatLoading || !customChatInput.trim()}
+                      className="px-3 py-2 bg-[#0066FF] text-white text-[12px] font-semibold rounded-lg hover:bg-[#0052CC] disabled:opacity-50 transition">
+                      {customChatLoading ? '�' : 'Send'}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
       </div>
+      <Toast message={toast.message} visible={toast.visible} />
     </div>
   );
 
-  // ── Main tenders view ───────────────────────────────────────────────────────
+  // -- Main feed ---------------------------------------------------------
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      {/* Header bar */}
-      <header className="bg-white border-b border-gray-100 px-5 py-3 flex items-center gap-3 shrink-0 shadow-sm">
-        {/* Sources dropdown */}
-        <div className="relative shrink-0" data-sources-dropdown>
-          <button
-            onClick={() => setSourcesOpen(o => !o)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border-0 bg-white text-xs font-medium text-gray-600 shadow-[0_-1px_4px_rgba(0,0,0,0.06),0_1px_4px_rgba(0,0,0,0.06)] hover:shadow-[0_-2px_6px_rgba(0,0,0,0.09),0_2px_6px_rgba(0,0,0,0.09)] transition-shadow"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-gray-400">
-              <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-              <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-            </svg>
-            <span className="truncate max-w-[90px]">
-              {allSourcesSelected ? 'All sources' : selectedSources.length === 1 ? selectedSources[0] : `${selectedSources.length} sources`}
-            </span>
-            <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
-              className={`shrink-0 transition-transform ${sourcesOpen ? 'rotate-180' : ''}`}>
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </button>
-          {sourcesOpen && (
-            <div className="absolute top-full left-0 mt-1 w-44 bg-white border border-gray-200 rounded-xl shadow-xl z-50 overflow-hidden">
-              <button onClick={() => { selectAllSources(); setSourcesOpen(false); }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium hover:bg-gray-50 transition-colors ${allSourcesSelected ? 'text-white bg-blue-600' : 'text-gray-600'}`}>
-                <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${allSourcesSelected ? 'bg-blue-600 border-blue-600' : 'border-gray-300'}`}>
-                  {allSourcesSelected && <svg width="9" height="9" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-                </span>
-                All sources
-              </button>
-              <div className="border-t border-gray-100" />
-              {ALL_SOURCES.map(src => {
-                const checked = allSourcesSelected || selectedSources.includes(src.key);
-                const act = !allSourcesSelected && selectedSources.includes(src.key);
-                return (
-                  <button key={src.key} onClick={() => toggleSource(src.key)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium hover:bg-gray-50 transition-colors ${act ? 'text-blue-600' : 'text-gray-600'}`}>
-                    <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${checked ? 'bg-blue-600 border-blue-600' : 'border-gray-300'}`}>
-                      {checked && <svg width="9" height="9" viewBox="0 0 10 8" fill="none"><path d="M1 4l3 3 5-6" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-                    </span>
-                    <span className="truncate">{src.label}</span>
+    <div className="flex flex-col gap-3 lg:h-full lg:overflow-hidden">
+
+      {/* Payment banner */}
+      {paymentStatus && (
+        <div className={`flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border shrink-0 ${paymentStatus === 'success' ? 'bg-emerald-50 border-emerald-200' : paymentStatus === 'failed' ? 'bg-red-50 border-red-200' : 'bg-amber-50 border-amber-200'}`}>
+          <p className={`text-[12px] font-medium ${paymentStatus === 'success' ? 'text-emerald-800' : paymentStatus === 'failed' ? 'text-red-800' : 'text-amber-800'}`}>
+            {paymentStatus === 'success' ? '? Payment successful. Your subscription is now active.' : paymentStatus === 'failed' ? '? Payment failed. Please try again.' : '? Payment pending. We will notify you once confirmed.'}
+          </p>
+        </div>
+      )}
+
+      {/* TOP HEADER BAR */}
+      <header className="bg-white rounded-2xl border border-[#E2E8F0] px-3 py-2 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2.5 shrink-0" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+        {/* Left: Source + Search + Button */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 min-w-0">
+          {/* Source dropdown */}
+          <div className="relative shrink-0" ref={sourceMenuRef}>
+            <button
+              type="button"
+              onClick={() => setSourceOpen(o => !o)}
+              className="w-full sm:w-auto flex items-center justify-between gap-2.5 bg-[#F5F7FA] hover:bg-[#EFF6FF] text-[#0F172A] text-[13px] font-medium rounded-2xl px-3 py-1.5 transition"
+              style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}
+            >
+              <span className="flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-[#0F172A]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                <span>{selectedSourceLabel}</span>
+              </span>
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-[#475569]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            {sourceOpen && (
+              <div className="absolute left-0 mt-1.5 w-56 bg-white rounded-2xl border border-[#E2E8F0] p-1.5 z-40" style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.08)' }}>
+                {ALL_SOURCES.map(src => (
+                  <button
+                    key={src.key}
+                    onClick={() => { setSelectedSource(src.key); setSourceOpen(false); }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-2xl text-[12.5px] font-medium transition ${selectedSource === src.key ? 'bg-[#0083FF] text-white font-semibold' : 'text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA]'}`}
+                  >
+                    <span className="flex items-center gap-2">{src.icon}<span>{src.label}</span></span>
+                    {selectedSource === src.key && (
+                      <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                    )}
                   </button>
-                );
-              })}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="hidden sm:block w-px h-5 bg-[#E2E8F0] shrink-0" />
+
+          {/* Search */}
+          <div className="relative flex-1 flex items-center min-w-0">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#94A3B8] absolute left-2.5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35"/></svg>
+            <input
+              id="globalSearchInput"
+              data-tour="tender-search"
+              type="text"
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') fetchTenders(searchInput); }}
+              placeholder="Search tenders..."
+              className="w-full bg-transparent text-[#0F172A] placeholder:text-[#94A3B8] text-[13px] pl-8 pr-4 py-1.5 rounded-2xl focus:outline-none focus:bg-[#F5F7FA] transition"
+            />
+            {searchInput && (
+              <button onClick={() => setSearchInput('')} className="absolute right-2 text-[#94A3B8] hover:text-[#0F172A] p-1 rounded-md transition">
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={() => fetchTenders(searchInput)}
+            className="bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium text-[13px] px-4 py-1.5 rounded-2xl transition shrink-0"
+          >
+            Search
+          </button>
         </div>
 
-        <div className="flex-1 relative max-w-lg">
-          <svg xmlns="http://www.w3.org/2000/svg" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"/><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35"/>
-          </svg>
-          <input
-            type="text"
-            placeholder="Search tenders..."
-            value={searchInput}
-            data-tour="tender-search"
-            onChange={e => setSearchInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && fetchTenders(searchInput)}
-            className="w-full pl-9 pr-4 py-2 bg-gray-50 border-0 rounded-lg text-sm text-gray-700 placeholder:text-gray-400 focus:outline-none focus:ring-0 transition"
-          />
+        <div className="hidden xl:block w-px h-5 bg-[#E2E8F0] mx-1 shrink-0" />
+
+        {/* Right: telemetry pills */}
+        <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#475569] bg-[#F5F7FA] px-2.5 py-1 rounded-2xl" style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            Live
+          </span>
+          <div className="inline-flex items-center gap-1.5 bg-[#F5F7FA] rounded-2xl px-2.5 py-1" style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 text-[#94A3B8]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+            <select
+              value={sortOrder}
+              onChange={e => setSortOrder(e.target.value as 'newest' | 'closing')}
+              className="bg-transparent text-[12px] font-medium text-[#0F172A] focus:outline-none cursor-pointer"
+            >
+              <option value="newest">Newest</option>
+              <option value="closing">Closing Soon</option>
+            </select>
+          </div>
+          <span className="font-mono bg-[#EFF6FF] text-[#0066FF] text-[12px] font-semibold px-3 py-1 rounded-2xl tabular-nums" style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>
+            {loading ? '�' : `${filteredTenders.length} tenders`}
+          </span>
         </div>
-        <button
-          onClick={() => fetchTenders(searchInput)} disabled={loading}
-          className="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
-        >
-          {loading ? 'Loading...' : 'Search'}
-        </button>
-        <span className="ml-auto px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-semibold shrink-0">
-          {visibleTenders.length} tenders
-        </span>
       </header>
 
-      <div className="flex-1 overflow-hidden flex relative">
-        {/* Tender list */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
-          {/* Payment banners */}
-          {paymentStatus === 'success' && (
-            <div className="px-4 py-3 bg-emerald-500 text-white rounded-xl text-sm font-medium flex items-center justify-between shadow-sm">
-              <span>🎉 Payment successful! Your subscription is now active.</span>
-              <button onClick={() => setPaymentStatus(null)} className="opacity-70 hover:opacity-100 ml-3">✕</button>
-            </div>
-          )}
-          {paymentStatus === 'failed' && (
-            <div className="px-4 py-3 bg-red-500 text-white rounded-xl text-sm font-medium flex items-center justify-between shadow-sm">
-              <span>❌ Payment failed. Please try again.</span>
-              <button onClick={() => setPaymentStatus(null)} className="opacity-70 hover:opacity-100 ml-3">✕</button>
-            </div>
-          )}
-          {paymentStatus === 'pending' && (
-            <div className="px-4 py-3 bg-amber-500 text-white rounded-xl text-sm font-medium flex items-center justify-between shadow-sm">
-              <span>⏳ Payment received — awaiting verification. We&apos;ll activate your account once confirmed.</span>
-              <button onClick={() => setPaymentStatus(null)} className="opacity-70 hover:opacity-100 ml-3">✕</button>
-            </div>
-          )}
-          {error && (
-            <div className="px-4 py-3 bg-orange-50 border border-orange-200 text-orange-700 rounded-xl text-sm">{error}</div>
-          )}
+      {/* SPLIT WORKSPACE */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_460px] xl:grid-cols-[1fr_480px] gap-3 lg:overflow-hidden relative">
 
-          {loading ? (
-            <div className="flex flex-col items-center justify-center h-64 gap-4">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" style={{ animationDelay: '300ms' }} />
-              </div>
-              <p className="text-sm text-gray-400">Loading tenders...</p>
-            </div>
-          ) : (
-            <>
-              {/* Open tenders */}
-              {open.length > 0 && (
-                <section data-tour="tender-list">
-                  <div className="flex items-center gap-2.5 mb-3">
-                    <span className="text-xs font-bold tracking-widest text-gray-400 uppercase">Open</span>
-                    <span className="px-1.5 py-0.5 bg-blue-600 text-white text-[11px] font-bold rounded-md">{open.length}</span>
-                  </div>
-                  <div className="space-y-2.5">
-                    {open.map(t => (
-                      <TenderCard
-                        key={t.id} tender={t}
-                        selected={selectedTender?.id === t.id}
-                        generating={generating && selectedTender?.id === t.id}
-                        hasProposal={!!(selectedTender?.id === t.id && proposal)}
-                        onClick={() => generateProposal(t)}
-                      />
-                    ))}
-                  </div>
-                </section>
+        {/* CENTER MODULE */}
+        <main className="bg-white rounded-2xl border border-[#E2E8F0] flex flex-col lg:h-full lg:overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+          {/* Center module header */}
+          <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <h1 className="font-bold text-[15px] tracking-[-0.02em] text-[#0F172A] truncate">
+                {params.get('category') ? params.get('category') : 'All Tenders'}
+              </h1>
+              <span className="font-mono text-[11px] font-medium text-[#475569] bg-[#F5F7FA] border border-[#E2E8F0] px-2 py-0.5 rounded-md tabular-nums">
+                {loading ? '�' : `${filteredTenders.length} available`}
+              </span>
+              {(searchInput || selectedSource !== 'all') && (
+                <button
+                  onClick={() => { setSearchInput(''); setSelectedSource('all'); }}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066FF] bg-[#EFF6FF] border border-[#DBEAFE] px-2 py-0.5 rounded-md hover:bg-[#DBEAFE]/70 transition"
+                >
+                  {[searchInput && `"${searchInput}"`, selectedSource !== 'all' && selectedSourceLabel].filter(Boolean).join(' � ')}
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
               )}
-
-              {/* Closed tenders */}
-              {closed.length > 0 && (
-                <section>
-                  <div className="flex items-center gap-2.5 mb-3">
-                    <span className="text-xs font-bold tracking-widest text-gray-400 uppercase">Closed</span>
-                    <span className="px-1.5 py-0.5 bg-gray-100 text-gray-500 text-[11px] font-bold rounded-md">{closed.length}</span>
-                  </div>
-                  <div className="space-y-2.5">
-                    {closed.map(t => (
-                      <TenderCard
-                        key={t.id} tender={t}
-                        selected={selectedTender?.id === t.id}
-                        generating={generating && selectedTender?.id === t.id}
-                        hasProposal={!!(selectedTender?.id === t.id && proposal)}
-                        onClick={() => generateProposal(t)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* ── Desktop proposal panel ── */}
-        <aside
-          data-tour="proposal-panel"
-          style={{ width: selectedTender ? panelWidth : 420 }}
-          className="hidden md:flex shrink-0 bg-white border-l border-gray-100 flex-col overflow-hidden relative shadow-sm"
-        >
-          {/* Resize handle */}
-          <div onMouseDown={startResize} className="absolute left-0 top-0 h-full w-1 cursor-col-resize hover:bg-blue-400 transition-colors z-10" />
-
-          {/* Panel header */}
-          <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-gray-400">
-                <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
-              </svg>
-              <h2 className="text-sm font-semibold text-gray-800">Generated Proposal</h2>
             </div>
-            {selectedTender && (
-              <button onClick={() => { setSelectedTender(null); setProposal(''); }} className="text-gray-400 hover:text-gray-600 transition-colors p-1 hover:bg-gray-100 rounded-lg">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              </button>
-            )}
-          </div>
-
-          {/* Panel body */}
-          <div className="flex-1 overflow-y-auto p-5">
-            {!selectedTender && (
-              <div
-                className="flex flex-col items-center justify-center h-full gap-3 text-center rounded-xl"
-                style={{
-                  backgroundImage: 'radial-gradient(circle, #94a3b8 1.2px, transparent 1.2px)',
-                  backgroundSize: '22px 22px',
-                }}
+            {/* Quick mode pill tabs */}
+            <div className="flex items-center gap-1 bg-[#F5F7FA] p-0.5 rounded-lg border border-[#E2E8F0]">
+              <button
+                onClick={() => { setCenterTab('feed'); }}
+                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition ${centerTab === 'feed' ? 'bg-white text-[#0F172A] border border-[#E2E8F0]' : 'text-[#475569] hover:text-[#0F172A]'}`}
               >
-                <div className="w-12 h-12 rounded-full bg-white shadow flex items-center justify-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-gray-400">
-                    <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
-                  </svg>
-                </div>
-                <p className="text-sm text-gray-500 leading-relaxed">Click a tender to generate a proposal</p>
+                Feed
+              </button>
+              <button
+                onClick={() => router.push('/dashboard/analyse')}
+                className="px-2.5 py-1 rounded-md text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] transition"
+              >
+                Analyser
+              </button>
+              <button
+                onClick={() => { setCenterTab('saved'); }}
+                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition ${centerTab === 'saved' ? 'bg-white text-[#0F172A] border border-[#E2E8F0]' : 'text-[#475569] hover:text-[#0F172A]'}`}
+              >
+                Saved Bids
+              </button>
+            </div>
+          </div>
+
+          {/* Body */}
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5" data-tour="tender-list">
+            {centerTab === 'saved' ? (
+              <div className="space-y-2.5">
+                {selectedTender && proposal ? (
+                  <div className="p-4 rounded-2xl border border-[#E2E8F0] bg-white hover:border-blue-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">Generated</span>
+                        <span className="font-mono text-[11px] text-[#94A3B8]">Just now</span>
+                      </div>
+                      <h3 className="font-bold text-[14px] text-[#0F172A] truncate">{selectedTender.title}</h3>
+                      <p className="text-[12px] text-[#475569] mt-0.5">{selectedTender.organization || selectedTender.source}</p>
+                    </div>
+                    <button onClick={() => setCenterTab('feed')} className="bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0066FF] border border-[#DBEAFE] text-[12px] font-semibold px-3.5 py-1.5 rounded-2xl shrink-0 transition">
+                      Open in Studio
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-[#E2E8F0] bg-[#F5F7FA] p-10 text-center">
+                    <p className="font-semibold text-[14px] text-[#0F172A] mb-1">No saved bids yet</p>
+                    <p className="text-[12.5px] text-[#475569]">Generate a proposal from any tender to save it here.</p>
+                  </div>
+                )}
               </div>
-            )}
-
-            {selectedTender && generating && (
-              <div className="flex flex-col items-center justify-center h-full gap-3">
-                <div className="animate-spin rounded-full h-10 w-10 border-4 border-blue-600 border-t-transparent" />
-                <p className="text-xs text-gray-400">Generating your proposal...</p>
+            ) : loading ? (
+              <div className="flex items-center justify-center h-40">
+                <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0066FF] border-t-transparent" />
               </div>
-            )}
-
-            {selectedTender && !generating && proposal && (
-              <div className="space-y-4">
-                {/* Tender title badge */}
-                <div className="p-3 bg-blue-50 rounded-xl border border-blue-100">
-                  <p className="text-xs font-semibold text-blue-600 line-clamp-2">{selectedTender.title}</p>
-                </div>
-
-                {/* Proposal content */}
-                <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 text-sm text-gray-700 max-h-[50vh] overflow-y-auto">
-                  <ProposalRenderer content={proposal} />
-                </div>
-
-                {/* Chat refine */}
-                <div className="flex gap-2 p-2 bg-gray-50 border border-gray-200 rounded-xl">
-                  <input
-                    type="text" value={chatInput} onChange={e => setChatInput(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && sendChatUpdate()}
-                    placeholder="Update proposal..." disabled={chatLoading}
-                    className="flex-1 text-xs px-3 py-2 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            ) : error && !tenders.length ? (
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F5F7FA] p-10 text-center">
+                <p className="font-semibold text-[14px] text-[#0F172A] mb-1">No tenders found</p>
+                <p className="text-[12.5px] text-[#475569] mb-4">{error}</p>
+                <button onClick={() => fetchTenders('')} className="bg-[#0066FF] hover:bg-[#0052CC] text-white text-[12.5px] font-medium px-4 py-1.5 rounded-2xl transition">Reload</button>
+              </div>
+            ) : (
+              <>
+                {openTenders.map(tender => (
+                  <TenderCard
+                    key={tender.id}
+                    tender={tender}
+                    selected={selectedTender?.id === tender.id}
+                    generating={generating && selectedTender?.id === tender.id}
+                    hasProposal={!!(selectedTender?.id === tender.id && proposal)}
+                    onGenerate={() => generateProposal(tender)}
+                    onView={() => setDrawerTender(tender)}
                   />
-                  <button onClick={sendChatUpdate} disabled={chatLoading || !chatInput.trim()}
-                    className="px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors">
-                    {chatLoading ? '...' : 'Send'}
-                  </button>
-                </div>
-
-                {/* Action buttons */}
-                <div className="flex gap-2">
-                  <button onClick={() => navigator.clipboard.writeText(proposal)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-gray-100 text-gray-700 text-xs font-semibold rounded-lg hover:bg-gray-200 transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                    Copy
-                  </button>
-                  <button onClick={() => downloadDocx(proposal, selectedTender.title)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    Download DOCX
-                  </button>
-                </div>
-              </div>
+                ))}
+                {closedTenders.length > 0 && (
+                  <>
+                    <div className="flex items-center gap-3 py-1">
+                      <div className="flex-1 h-px bg-[#E2E8F0]" />
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">Closed</span>
+                      <div className="flex-1 h-px bg-[#E2E8F0]" />
+                    </div>
+                    {closedTenders.map(tender => (
+                      <TenderCard
+                        key={tender.id}
+                        tender={tender}
+                        selected={selectedTender?.id === tender.id}
+                        generating={generating && selectedTender?.id === tender.id}
+                        hasProposal={!!(selectedTender?.id === tender.id && proposal)}
+                        onGenerate={() => generateProposal(tender)}
+                        onView={() => setDrawerTender(tender)}
+                      />
+                    ))}
+                  </>
+                )}
+                {!openTenders.length && !closedTenders.length && (
+                  <div className="rounded-2xl border border-[#E2E8F0] bg-[#F5F7FA] p-10 text-center">
+                    <p className="font-semibold text-[14px] text-[#0F172A] mb-1">No matching tenders</p>
+                    <p className="text-[12.5px] text-[#475569] mb-4">Try clearing your filters or searching a different term.</p>
+                    <button onClick={() => { setSearchInput(''); setSelectedSource('all'); }} className="bg-[#0066FF] hover:bg-[#0052CC] text-white text-[12.5px] font-medium px-4 py-1.5 rounded-2xl transition">
+                      Reset Filters
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
-        </aside>
+        </main>
 
-        {/* ── Mobile proposal sheet ── */}
-        {selectedTender && (
-          <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
-            <div className="absolute inset-0 bg-black/40" onClick={() => { setSelectedTender(null); setProposal(''); }} />
-            <div className="relative bg-white rounded-t-2xl flex flex-col max-h-[85vh] z-10 shadow-2xl">
-              <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-gray-800">Generated Proposal</h2>
-                <button onClick={() => { setSelectedTender(null); setProposal(''); }} className="text-gray-400 hover:text-gray-600 p-1 hover:bg-gray-100 rounded-lg">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        {/* RIGHT PROPOSAL STUDIO */}
+        <section className="bg-white rounded-2xl border border-[#E2E8F0] flex flex-col lg:h-full lg:overflow-hidden relative" data-tour="proposal-panel" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+          {/* Studio header */}
+          <div className="px-4 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#0F172A] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+              <h2 className="font-bold text-[14px] tracking-[-0.02em] text-[#0F172A] truncate">Generated Proposal</h2>
+              {proposal && !generating && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">Ready</span>
+              )}
+              {generating && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#EFF6FF] text-[#0066FF] border border-[#DBEAFE] shrink-0">Drafting�</span>
+              )}
+            </div>
+            {proposal && !generating && (
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  onClick={() => { navigator.clipboard.writeText(proposal); showToast('Copied to clipboard'); }}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] bg-[#F5F7FA] hover:bg-slate-200/60 border border-[#E2E8F0] px-2 py-1 rounded-lg transition"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                  Copy
+                </button>
+                <button
+                  onClick={() => { downloadDocx(proposal, selectedTender?.title || 'proposal'); showToast('Exporting�'); }}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066FF] bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 border border-[#DBEAFE] px-2 py-1 rounded-lg transition"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                  Export .DOCX
+                </button>
+                <button
+                  onClick={() => { setProposal(''); setSelectedTender(null); showToast('Studio reset'); }}
+                  className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#0F172A] hover:bg-[#F5F7FA] transition"
+                  title="Reset Studio"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4"/></svg>
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-5">
-                {generating && (
-                  <div className="flex flex-col items-center justify-center h-40 gap-3">
-                    <div className="animate-spin rounded-full h-10 w-10 border-4 border-blue-600 border-t-transparent" />
-                    <p className="text-xs text-gray-400">Generating...</p>
-                  </div>
-                )}
-                {!generating && proposal && (
-                  <div className="space-y-4">
-                    <div className="p-3 bg-blue-50 rounded-xl border border-blue-100">
-                      <p className="text-xs font-semibold text-blue-600 line-clamp-2">{selectedTender.title}</p>
-                    </div>
-                    <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 text-sm max-h-64 overflow-y-auto">
-                      <ProposalRenderer content={proposal} />
-                    </div>
-                    <div className="flex gap-2 p-2 bg-gray-50 border border-gray-200 rounded-xl">
-                      <input type="text" value={chatInput} onChange={e => setChatInput(e.target.value)}
-                        onKeyDown={e => e.key === 'Enter' && sendChatUpdate()}
-                        placeholder="Update proposal..." disabled={chatLoading}
-                        className="flex-1 text-xs px-3 py-2 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
-                      <button onClick={sendChatUpdate} disabled={chatLoading || !chatInput.trim()}
-                        className="px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50">
-                        {chatLoading ? '...' : 'Send'}
-                      </button>
-                    </div>
-                    <div className="flex gap-2">
-                      <button onClick={() => navigator.clipboard.writeText(proposal)}
-                        className="flex-1 py-2.5 bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-200">Copy</button>
-                      <button onClick={() => downloadDocx(proposal, selectedTender.title)}
-                        className="flex-1 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700">Download DOCX</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+            )}
           </div>
-        )}
+
+          {/* Studio body */}
+          <ProposalStudio
+            proposal={proposal}
+            generating={generating}
+            selectedTender={selectedTender}
+            chatInput={chatInput}
+            setChatInput={setChatInput}
+            chatLoading={chatLoading}
+            onSendChat={sendChatUpdate}
+            onRegenerate={async (sectionKey, instruction) => {
+              if (!proposal) return;
+              try {
+                const res = await fetch('/api/adjust-proposal', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ proposal, instruction }),
+                });
+                const data = await res.json();
+                if (data.success) { setProposal(data.proposal); showToast('Section regenerated'); }
+              } catch { /* silent */ }
+            }}
+          />
+
+          {/* Quick Actions FAB */}
+          <div className="absolute bottom-4 right-4 z-30" ref={qaRef}>
+            {qaOpen && (
+              <div className="mb-2 bg-white rounded-2xl border border-[#E2E8F0] p-1.5 w-60 space-y-0.5" style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.08)' }}>
+                <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#94A3B8]">AI Copilot Actions</div>
+                {[
+                  { label: 'Auto-Fill Company Profile', action: () => router.push('/dashboard/form-filler') },
+                  { label: 'Check Bid Eligibility', action: () => router.push('/dashboard/analyse') },
+                  { label: 'My Proposals', action: () => router.push('/dashboard/proposals') },
+                  { label: 'Custom Proposal', action: () => { setCustomMode(true); setQaOpen(false); router.push('/dashboard?custom=1'); } },
+                ].map(item => (
+                  <button key={item.label} onClick={() => { item.action(); setQaOpen(false); }}
+                    className="w-full text-left px-2.5 py-2 rounded-2xl text-[12.5px] font-medium text-[#0F172A] hover:text-[#0066FF] hover:bg-[#EFF6FF] transition">
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              onClick={() => setQaOpen(o => !o)}
+              className="bg-[#0066FF] hover:bg-[#0052CC] text-white rounded-full px-4 py-2.5 text-[13px] font-medium inline-flex items-center gap-1.5 transition ml-auto"
+              style={{ boxShadow: '0 8px 24px -4px rgba(0,102,255,0.35)' }}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Quick Actions
+            </button>
+          </div>
+        </section>
       </div>
 
-      {/* Floating Action Button */}
-      <FAB hidden={generating || !!proposal} />
+      {/* Slide-over drawer */}
+      {drawerTender && (
+        <TenderDrawer
+          tender={drawerTender}
+          onClose={() => setDrawerTender(null)}
+          onGenerate={() => { generateProposal(drawerTender); setDrawerTender(null); }}
+        />
+      )}
+
+      <Toast message={toast.message} visible={toast.visible} />
     </div>
   );
 }
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin rounded-full h-10 w-10 border-4 border-blue-600 border-t-transparent" />
-      </div>
-    }>
+    <Suspense fallback={<div className="flex-1 flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0066FF] border-t-transparent" /></div>}>
       <DashboardContent />
     </Suspense>
   );
