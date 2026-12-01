@@ -1,4 +1,4 @@
-﻿﻿﻿'use client';
+﻿'use client';
 import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Tender } from '@/lib/scraper';
@@ -126,7 +126,7 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
   return (
     <div className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] transition-all duration-300 ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 pointer-events-none'}`}>
       <div className="bg-[#0F172A] text-white text-[12px] font-medium px-4 py-2 rounded-full flex items-center gap-2" style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.25)' }}>
-        <span className="w-1.5 h-1.5 rounded-full bg-[#0066FF] shrink-0" />
+        <span className="w-1.5 h-1.5 rounded-full bg-[#0083FF] shrink-0" />
         {message}
       </div>
     </div>
@@ -139,7 +139,7 @@ function stableMatchPct(id: string): number {
   for (let i = 0; i < id.length; i++) {
     h = (Math.imul(31, h) + id.charCodeAt(i)) | 0;
   }
-  return 82 + (Math.abs(h) % 16); // always 82�97
+  return 82 + (Math.abs(h) % 16); // always 8297
 }
 
 // -- Smart tender tag from title/description -----------------------------------
@@ -205,11 +205,11 @@ function TenderCard({
             View
           </button>
           {generating ? (
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white bg-[#0066FF] px-3 py-1.5 rounded-2xl">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white bg-[#0083FF] px-3 py-1.5 rounded-2xl">
               <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
               </svg>
-              Generating�
+              Generating
             </span>
           ) : selected && hasProposal ? (
             <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white bg-emerald-500 px-3 py-1.5 rounded-2xl">
@@ -221,7 +221,7 @@ function TenderCard({
           ) : (
             <button
               onClick={onGenerate}
-              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white bg-[#0066FF] hover:bg-[#0052CC] px-3 py-1.5 rounded-2xl transition"
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white bg-[#0083FF] hover:bg-[#006ACC] px-3 py-1.5 rounded-2xl transition"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
@@ -235,7 +235,7 @@ function TenderCard({
       {/* Title */}
       <h2
         onClick={onView}
-        className="font-display font-bold text-[15px] tracking-[-0.015em] text-[#0F172A] hover:text-[#0066FF] leading-snug mb-1.5 cursor-pointer transition-colors line-clamp-2"
+        className="font-display font-bold text-[15px] tracking-[-0.015em] text-[#0F172A] hover:text-[#0083FF] leading-snug mb-1.5 cursor-pointer transition-colors line-clamp-2"
       >
         {tender.title}
       </h2>
@@ -296,7 +296,7 @@ function TenderDrawer({ tender, onClose, onGenerate }: { tender: Tender; onClose
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           <div>
             {tender.organization && tender.organization !== 'Not specified' && (
-              <p className="text-[12.5px] font-semibold text-[#0066FF] mb-1">{tender.organization}</p>
+              <p className="text-[12.5px] font-semibold text-[#0083FF] mb-1">{tender.organization}</p>
             )}
             <h3 className="font-bold text-[18px] tracking-[-0.02em] text-[#0F172A] leading-snug mb-2">{tender.title}</h3>
             <p className="font-mono text-[11.5px] text-[#475569] tabular-nums">{tender.deadline || 'Deadline not specified'}</p>
@@ -306,14 +306,14 @@ function TenderDrawer({ tender, onClose, onGenerate }: { tender: Tender; onClose
           <div className="grid grid-cols-3 gap-2.5">
             <div className="p-3 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0]">
               <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#94A3B8]">Source</p>
-              <p className="text-[12.5px] font-semibold text-[#0F172A] mt-1">{tender.source || '�'}</p>
+              <p className="text-[12.5px] font-semibold text-[#0F172A] mt-1">{tender.source || ''}</p>
             </div>
             <div className="p-3 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0]">
               <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#94A3B8]">Deadline</p>
               <p className="font-mono text-[12px] font-semibold text-[#0F172A] mt-1 tabular-nums">{tender.deadline || 'N/A'}</p>
             </div>
-            <div className="p-3 rounded-2xl bg-[#EFF6FF]/60 border border-[#DBEAFE]">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#0066FF]">Status</p>
+            <div className="p-3 rounded-2xl bg-[#EBF4FF]/60 border border-[#C3DCFF]">
+              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#0083FF]">Status</p>
               <p className="text-[12.5px] font-semibold text-[#0F172A] mt-1">
                 {tender.deadline?.toLowerCase().includes('closed') ? 'Closed' : 'Open'}
               </p>
@@ -328,14 +328,14 @@ function TenderDrawer({ tender, onClose, onGenerate }: { tender: Tender; onClose
             </div>
           </div>
 
-          {/* Requirements */}
+          {/* requirements… */}
           {tender.requirements && (
             <div className="space-y-2">
               <h4 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8]">Mandatory Eligibility & Submission Checklist</h4>
               <ul className="space-y-2">
                 {tender.requirements.split('\n').filter(r => r.trim()).map((req, i) => (
                   <li key={i} className="flex items-start gap-2.5 text-[12.5px] text-[#0F172A] bg-[#F5F7FA] border border-[#E2E8F0] px-3.5 py-2.5 rounded-2xl">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#0066FF] shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#0083FF] shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
                     <span>{cleanLine(req)}</span>
@@ -347,7 +347,7 @@ function TenderDrawer({ tender, onClose, onGenerate }: { tender: Tender; onClose
 
           {/* External link */}
           {tender.url && (
-            <a href={tender.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0066FF] hover:text-[#0052CC] transition">
+            <a href={tender.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0083FF] hover:text-[#006ACC] transition">
               <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
               </svg>
@@ -363,7 +363,7 @@ function TenderDrawer({ tender, onClose, onGenerate }: { tender: Tender; onClose
           </button>
           <button
             onClick={() => { onGenerate(); onClose(); }}
-            className="bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium text-[13px] px-5 py-2 rounded-2xl inline-flex items-center gap-2 transition"
+            className="bg-[#0083FF] hover:bg-[#006ACC] text-white font-medium text-[13px] px-5 py-2 rounded-2xl inline-flex items-center gap-2 transition"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
@@ -406,7 +406,7 @@ function parseProposalSections(markdown: string): ProposalSections {
       if (methKw.test(text))   { current = 'methodology'; continue; }
       if (persKw.test(text))   { current = 'personnel';   continue; }
       if (finKw.test(text))    { current = 'financial';   continue; }
-      // heading not matched � push to current bucket or fall through
+      // heading not matched  push to current bucket or fall through
     }
     if (current) buckets[current].push(line);
   }
@@ -445,7 +445,7 @@ function ProposalStudio({
   onRegenerate: (sectionKey: string, instruction: string) => void;
 }) {
   const [streamPct, setStreamPct]   = useState(0);
-  const [streamStage, setStreamStage] = useState('Analysing tender requirements�');
+  const [streamStage, setStreamStage] = useState('Analysing tender requirements…');
   const streamRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [tone, setTone] = useState<Tone>('Formal RPPA');
@@ -466,7 +466,7 @@ function ProposalStudio({
     if (generating) {
       setStreamPct(0);
       let pct = 0;
-      const stages = ['Analysing tender requirements�', 'Injecting compliance credentials�', 'Finalizing financial schedule�'];
+      const stages = ['Analysing tender requirements…', 'Injecting compliance credentials…', 'Finalizing financial schedule…'];
       streamRef.current = setInterval(() => {
         pct = Math.min(99, pct + Math.random() * 4 + 1);
         setStreamPct(Math.round(pct));
@@ -507,20 +507,20 @@ function ProposalStudio({
   if (generating) {
     return (
       <div className="flex-1 overflow-y-auto p-5 space-y-4">
-        <div className="p-3.5 rounded-2xl bg-[#EFF6FF]/60 border border-[#DBEAFE] flex items-center justify-between">
+        <div className="p-3.5 rounded-2xl bg-white border border-[#0F172A] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#0066FF] animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#0F172A] animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
             </svg>
-            <span className="text-[12.5px] font-medium text-[#0066FF]">{streamStage}</span>
+            <span className="text-[12.5px] font-semibold text-[#0F172A]">{streamStage}</span>
           </div>
-          <span className="font-mono text-[11px] font-semibold text-[#0066FF] tabular-nums">{streamPct}%</span>
+          <span className="font-mono text-[11px] font-bold text-[#0F172A] tabular-nums">{streamPct}%</span>
         </div>
-        <div className="p-4 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] space-y-2.5">
-          <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#94A3B8]">Drafting executive response</p>
+        <div className="p-4 rounded-2xl bg-[#F5F7FA] border border-[#CBD5E1] space-y-2.5">
+          <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#475569] font-bold">Drafting executive response</p>
           <p className="text-[12.5px] text-[#0F172A] leading-relaxed min-h-[96px]">
-            {selectedTender ? `Preparing bid for: ${selectedTender.title?.slice(0, 80)}�` : 'Generating proposal�'}
-            <span className="inline-block w-2 h-4 bg-[#0066FF] ml-1 animate-pulse align-middle rounded-sm" />
+            {selectedTender ? `Preparing bid for: ${selectedTender.title?.slice(0, 80)}` : 'Generating proposal'}
+            <span className="inline-block w-2 h-4 bg-[#0083FF] ml-1 animate-pulse align-middle rounded-sm" />
           </p>
         </div>
       </div>
@@ -543,9 +543,9 @@ function ProposalStudio({
         {selectedTender && (
           <div className="p-3.5 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium bg-white text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">RDB ?</span>
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium bg-white text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">Tax Clearance ?</span>
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium bg-white text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">RSSB ?</span>
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold bg-emerald-600 text-white px-2.5 py-1 rounded-xl">RDB ✓</span>
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold bg-emerald-600 text-white px-2.5 py-1 rounded-xl">Tax Clearance ✓</span>
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold bg-emerald-600 text-white px-2.5 py-1 rounded-xl">RSSB ✓</span>
             </div>
             <h3 className="font-bold text-[13px] text-[#0F172A] leading-snug line-clamp-2">{selectedTender.title}</h3>
           </div>
@@ -560,7 +560,7 @@ function ProposalStudio({
                 key={t}
                 onClick={() => setTone(t)}
                 className={`px-2 py-1 rounded-lg text-[11px] font-medium transition ${
-                  tone === t ? 'bg-white text-[#0066FF] border border-[#DBEAFE] font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
+                  tone === t ? 'bg-white text-[#0083FF] border border-[#C3DCFF] font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
                 {t}
@@ -579,7 +579,7 @@ function ProposalStudio({
               <button
                 onClick={() => handleSectionRegen(key, label)}
                 disabled={regenLoading === key}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0066FF] hover:text-[#0052CC] disabled:opacity-50 transition"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0083FF] hover:text-[#006ACC] disabled:opacity-50 transition"
               >
                 {regenLoading === key ? (
                   <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -596,7 +596,7 @@ function ProposalStudio({
             <div
               contentEditable
               suppressContentEditableWarning
-              className="text-[12.5px] text-[#0F172A] leading-relaxed p-3.5 rounded-2xl bg-white border border-[#E2E8F0] focus:outline-none focus:border-[#0066FF] transition min-h-[64px]"
+              className="text-[12.5px] text-[#0F172A] leading-relaxed p-3.5 rounded-2xl bg-white border border-[#E2E8F0] focus:outline-none focus:border-[#0083FF] transition min-h-[64px]"
             >
               {sections?.[key] ? (
                 <ProposalRenderer content={sections[key] as string} />
@@ -614,13 +614,13 @@ function ProposalStudio({
             <input
               type="text" value={chatInput} onChange={e => setChatInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !chatLoading) onSendChat(); }}
-              placeholder={`e.g. Make it more ${tone === 'Executive Concise' ? 'concise' : 'formal'}, add local references�`}
+              placeholder={`e.g. Make it more ${tone === 'Executive Concise' ? 'concise' : 'formal'}, add local references`}
               disabled={chatLoading}
-              className="flex-1 text-[12px] px-3 py-2 bg-white border border-[#E2E8F0] rounded-2xl focus:outline-none focus:border-[#0066FF] transition"
+              className="flex-1 text-[12px] px-3 py-2 bg-white border border-[#E2E8F0] rounded-2xl focus:outline-none focus:border-[#0083FF] transition"
             />
             <button
               onClick={onSendChat} disabled={chatLoading || !chatInput.trim()}
-              className="px-3 py-2 bg-[#0066FF] text-white text-[12px] font-semibold rounded-2xl hover:bg-[#0052CC] disabled:opacity-50 transition shrink-0"
+              className="px-3 py-2 bg-[#0083FF] text-white text-[12px] font-semibold rounded-2xl hover:bg-[#006ACC] disabled:opacity-50 transition shrink-0"
             >
               {chatLoading ? (
                 <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -706,13 +706,19 @@ function DashboardContent() {
   const [missingQuoteEmailMsg, setMissingQuoteEmailMsg] = useState('');
   const [suppliersList, setSuppliersList]           = useState<{ id: string; name: string; whatsapp?: string }[]>([]);
   const [categoryOptions, setCategoryOptions]       = useState<string[]>(['goods', 'service']);
+  // Notification bell
+  const [bellOpen, setBellOpen]                     = useState(false);
+  const [unreadQuotes, setUnreadQuotes]             = useState(0);
+  const [submittedQuotes, setSubmittedQuotes]       = useState<{ id: string; title: string; supplier_name: string | null; responded_at: string | null }[]>([]);
 
   const sourceMenuRef = useRef<HTMLDivElement>(null);
+  const bellRef = useRef<HTMLDivElement>(null);
   const qaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (sourceMenuRef.current && !sourceMenuRef.current.contains(e.target as Node)) setSourceOpen(false);
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) setBellOpen(false);
       if (qaRef.current && !qaRef.current.contains(e.target as Node)) setQaOpen(false);
     };
     document.addEventListener('mousedown', handler);
@@ -737,6 +743,18 @@ function DashboardContent() {
           .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients')
           .eq('id', user.id).single()
           .then(({ data }) => { if (data) setProfile(data); });
+        // Load unread submitted quotes for bell
+        if (user) {
+          supabase.from('supplier_quote_requests')
+            .select('id, title, supplier_name, responded_at', { count: 'exact' })
+            .eq('user_id', user.id)
+            .eq('status', 'submitted')
+            .order('responded_at', { ascending: false })
+            .then(({ data, count }) => {
+              setUnreadQuotes(count || 0);
+              setSubmittedQuotes((data || []).map((q: any) => ({ id: q.id, title: q.title, supplier_name: q.supplier_name, responded_at: q.responded_at })));
+            });
+        }
       });
     });
   }, [params]);
@@ -796,26 +814,28 @@ function DashboardContent() {
       if (data.success) {
         setProposal(data.proposal);
         showToast('Proposal ready');
-        // Show missing items modal if the tender needs items not in the catalogue
-        if (data.missingItems?.length) {
-          setMissingItems(data.missingItems.map((item: any) => ({
-            ...item, unit_price: '', margin_pct: '0', saved: false,
-          })));
-          // Lazy-load suppliers + pricing categories for the ask-supplier flow
-          if (session?.access_token) {
-            try {
-              const [supRes, catRes] = await Promise.all([
-                fetch('/api/suppliers', { headers: { Authorization: `Bearer ${session.access_token}` } }),
-                fetch('/api/pricing-categories', { headers: { Authorization: `Bearer ${session.access_token}` } }),
-              ]);
-              const supData = await supRes.json();
-              const catData = await catRes.json();
-              if (supData.success) setSuppliersList(supData.suppliers.map((s: any) => ({ id: s.id, name: s.name, whatsapp: s.whatsapp })));
-              if (catData.success) setCategoryOptions(['goods', 'service', ...(catData.categories || []).map((c: any) => c.name)]);
-            } catch { /* non-critical */ }
-          }
-          setShowMissingModal(true);
+        // Always show the pricing modal after generation so you can
+        // review/add prices. missingItems may be empty (all items already in
+        // catalogue) … the modal still shows so you can send a supplier quote
+        // for anything you want to price-check.
+        const items = (data.missingItems || []).map((item: any) => ({
+          ...item, unit_price: '', margin_pct: '0', saved: false,
+        }));
+        setMissingItems(items);
+        // Lazy-load suppliers + pricing categories
+        if (session?.access_token) {
+          try {
+            const [supRes, catRes] = await Promise.all([
+              fetch('/api/suppliers', { headers: { Authorization: `Bearer ${session.access_token}` } }),
+              fetch('/api/pricing-categories', { headers: { Authorization: `Bearer ${session.access_token}` } }),
+            ]);
+            const supData = await supRes.json();
+            const catData = await catRes.json();
+            if (supData.success) setSuppliersList(supData.suppliers.map((s: any) => ({ id: s.id, name: s.name, whatsapp: s.whatsapp })));
+            if (catData.success) setCategoryOptions(['goods', 'service', ...(catData.categories || []).map((c: any) => c.name)]);
+          } catch { /* non-critical */ }
         }
+        setShowMissingModal(true);
       } else { setError(data.error || 'Failed.'); }
     } catch { setError('Error.'); } finally { setGenerating(false); }
   };
@@ -894,7 +914,7 @@ function DashboardContent() {
       <header className="bg-white rounded-2xl border border-[#E2E8F0] px-4 py-3 flex items-center gap-3 shrink-0" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
         <button
           onClick={() => { setCustomMode(false); setCustomProposal(''); setCustomText(''); window.history.replaceState({}, '', '/dashboard'); fetchTenders(''); }}
-          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#475569] hover:text-[#0066FF] transition"
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#475569] hover:text-[#0083FF] transition"
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><polyline points="15 18 9 12 15 6"/></svg>
           Back
@@ -914,7 +934,7 @@ function DashboardContent() {
             <div className="space-y-3">
               <div>
                 <label className="block text-[11.5px] font-semibold text-[#475569] mb-1">Procuring Entity</label>
-                <input type="text" placeholder="e.g. Ministry of ICT & Innovation" className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-[13px] focus:outline-none focus:border-[#0066FF] transition" />
+                <input type="text" placeholder="e.g. Ministry of ICT & Innovation" className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-[13px] focus:outline-none focus:border-[#0083FF] transition" />
               </div>
               <div>
                 <label className="block text-[11.5px] font-semibold text-[#475569] mb-1">Tender Title or Scope Brief</label>
@@ -922,15 +942,15 @@ function DashboardContent() {
                   value={customText} onChange={e => setCustomText(e.target.value)}
                   rows={8}
                   placeholder="Paste terms of reference, scope of works, or deliverables..."
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-[13px] focus:outline-none focus:border-[#0066FF] resize-none transition"
+                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] text-[13px] focus:outline-none focus:border-[#0083FF] resize-none transition"
                 />
               </div>
               <button
                 onClick={generateCustomProposal} disabled={customGenerating || !customText.trim()}
-                className="inline-flex items-center gap-2 bg-[#0066FF] hover:bg-[#0052CC] disabled:opacity-50 text-white font-medium text-[13px] px-5 py-2.5 rounded-2xl transition"
+                className="inline-flex items-center gap-2 bg-[#0083FF] hover:bg-[#006ACC] disabled:opacity-50 text-white font-medium text-[13px] px-5 py-2.5 rounded-2xl transition"
               >
                 {customGenerating ? (
-                  <><svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>Generating�</>
+                  <><svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>Generating</>
                 ) : (
                   <><svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Generate Custom Proposal</>
                 )}
@@ -950,7 +970,7 @@ function DashboardContent() {
                       <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
                       Copy
                     </button>
-                    <button onClick={() => downloadDocx(customProposal, 'Custom_Proposal')} className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066FF] bg-[#EFF6FF] border border-[#DBEAFE] px-2 py-1 rounded-lg transition hover:bg-[#DBEAFE]/70">
+                    <button onClick={() => downloadDocx(customProposal, 'Custom_Proposal')} className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0083FF] bg-[#EBF4FF] border border-[#C3DCFF] px-2 py-1 rounded-lg transition hover:bg-[#C3DCFF]/70">
                       <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                       Export .DOCX
                     </button>
@@ -959,7 +979,7 @@ function DashboardContent() {
               </div>
               {customGenerating ? (
                 <div className="flex items-center justify-center h-40">
-                  <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0066FF] border-t-transparent" />
+                  <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0083FF] border-t-transparent" />
                 </div>
               ) : (
                 <>
@@ -971,12 +991,12 @@ function DashboardContent() {
                     <input
                       type="text" value={customChatInput} onChange={e => setCustomChatInput(e.target.value)}
                       onKeyDown={e => { if (e.key === 'Enter' && !customChatLoading) sendCustomChat(); }}
-                      placeholder="Refine your proposal�" disabled={customChatLoading}
-                      className="flex-1 text-[12px] px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0066FF] transition"
+                      placeholder="Refine your proposal" disabled={customChatLoading}
+                      className="flex-1 text-[12px] px-3 py-2 bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0083FF] transition"
                     />
                     <button onClick={sendCustomChat} disabled={customChatLoading || !customChatInput.trim()}
-                      className="px-3 py-2 bg-[#0066FF] text-white text-[12px] font-semibold rounded-lg hover:bg-[#0052CC] disabled:opacity-50 transition">
-                      {customChatLoading ? '�' : 'Send'}
+                      className="px-3 py-2 bg-[#0083FF] text-white text-[12px] font-semibold rounded-lg hover:bg-[#006ACC] disabled:opacity-50 transition">
+                      {customChatLoading ? '' : 'Send'}
                     </button>
                   </div>
                 </>
@@ -1011,7 +1031,7 @@ function DashboardContent() {
             <button
               type="button"
               onClick={() => setSourceOpen(o => !o)}
-              className="w-full sm:w-auto flex items-center justify-between gap-2.5 bg-[#F5F7FA] hover:bg-[#EFF6FF] text-[#0F172A] text-[13px] font-medium rounded-2xl px-3 py-1.5 transition"
+              className="w-full sm:w-auto flex items-center justify-between gap-2.5 bg-[#F5F7FA] hover:bg-[#EBF4FF] text-[#0F172A] text-[13px] font-medium rounded-2xl px-3 py-1.5 transition"
               style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}
             >
               <span className="flex items-center gap-2">
@@ -1062,7 +1082,7 @@ function DashboardContent() {
 
           <button
             onClick={() => fetchTenders(searchInput)}
-            className="bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium text-[13px] px-4 py-1.5 rounded-2xl transition shrink-0"
+            className="bg-[#0083FF] hover:bg-[#006ACC] text-white font-medium text-[13px] px-4 py-1.5 rounded-2xl transition shrink-0"
           >
             Search
           </button>
@@ -1072,10 +1092,76 @@ function DashboardContent() {
 
         {/* Right: telemetry pills */}
         <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 shrink-0">
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#475569] bg-[#F5F7FA] px-2.5 py-1 rounded-2xl" style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Live
-          </span>
+          {/* Notification bell replacing Live indicator */}
+          <div className="relative" ref={bellRef}>
+            <button
+              onClick={() => setBellOpen(o => !o)}
+              className="relative inline-flex items-center gap-1.5 text-[12px] font-medium text-[#475569] bg-[#F5F7FA] px-2.5 py-1 rounded-2xl transition hover:bg-[#E2E8F0]"
+              style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+              </svg>
+              {unreadQuotes > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-red-500 text-white text-[8px] font-bold rounded-full flex items-center justify-center border-2 border-white">
+                  {unreadQuotes > 9 ? '9+' : unreadQuotes}
+                </span>
+              )}
+            </button>
+
+            {/* Notification dropdown */}
+            {bellOpen && (
+              <div
+                className="absolute top-full right-0 mt-2 w-72 bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden z-50"
+                style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.12)' }}
+              >
+                <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between">
+                  <p className="text-[13px] font-bold text-[#0F172A]">Notifications</p>
+                  {unreadQuotes > 0 && (
+                    <span className="text-[10px] font-bold bg-red-500 text-white px-2 py-0.5 rounded-full">{unreadQuotes} new</span>
+                  )}
+                </div>
+                {submittedQuotes.length === 0 ? (
+                  <p className="text-[12px] text-[#94A3B8] text-center py-8 px-4">No new supplier submissions</p>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#F1F5F9]">
+                    {submittedQuotes.map((q: any) => (
+                      <a
+                        key={q.id}
+                        href="/dashboard/supplier-quotes"
+                        onClick={() => setBellOpen(false)}
+                        className="flex items-start gap-3 px-4 py-3 hover:bg-[#F5F7FA] transition cursor-pointer"
+                      >
+                        <div className="w-7 h-7 rounded-full bg-green-600 flex items-center justify-center shrink-0 mt-0.5">
+                          <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0"/>
+                          </svg>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[12.5px] font-semibold text-[#0F172A] truncate">{q.title}</p>
+                          <p className="text-[11px] text-[#475569] mt-0.5">
+                            {q.supplier_name ? <strong>{q.supplier_name}</strong> : 'A supplier'} submitted prices
+                          </p>
+                          {q.responded_at && (
+                            <p className="text-[10.5px] text-[#94A3B8] mt-0.5">
+                              {new Date(q.responded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                          )}
+                        </div>
+                        <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 text-[#94A3B8] shrink-0 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                      </a>
+                    ))}
+                  </div>
+                )}
+                <div className="border-t border-[#E2E8F0]">
+                  <a href="/dashboard/supplier-quotes" onClick={() => setBellOpen(false)}
+                    className="flex items-center justify-center gap-1.5 w-full py-2.5 text-[12px] font-semibold text-[#0083FF] hover:bg-[#EBF4FF] transition">
+                    View all quote requests →
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
           <div className="inline-flex items-center gap-1.5 bg-[#F5F7FA] rounded-2xl px-2.5 py-1" style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>
             <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 text-[#94A3B8]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
             <select
@@ -1087,8 +1173,8 @@ function DashboardContent() {
               <option value="closing">Closing Soon</option>
             </select>
           </div>
-          <span className="font-mono bg-[#EFF6FF] text-[#0066FF] text-[12px] font-semibold px-3 py-1 rounded-2xl tabular-nums" style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>
-            {loading ? '�' : `${filteredTenders.length} tenders`}
+          <span className="font-mono bg-[#EBF4FF] text-[#0083FF] text-[12px] font-semibold px-3 py-1 rounded-2xl tabular-nums" style={{ boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>
+            {loading ? '' : `${filteredTenders.length} tenders`}
           </span>
         </div>
       </header>
@@ -1105,14 +1191,14 @@ function DashboardContent() {
                 {params.get('category') ? params.get('category') : 'All Tenders'}
               </h1>
               <span className="font-mono text-[11px] font-medium text-[#475569] bg-[#F5F7FA] border border-[#E2E8F0] px-2 py-0.5 rounded-md tabular-nums">
-                {loading ? '�' : `${filteredTenders.length} available`}
+                {loading ? '' : `${filteredTenders.length} available`}
               </span>
               {(searchInput || selectedSource !== 'all') && (
                 <button
                   onClick={() => { setSearchInput(''); setSelectedSource('all'); }}
-                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066FF] bg-[#EFF6FF] border border-[#DBEAFE] px-2 py-0.5 rounded-md hover:bg-[#DBEAFE]/70 transition"
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0083FF] bg-[#EBF4FF] border border-[#C3DCFF] px-2 py-0.5 rounded-md hover:bg-[#C3DCFF]/70 transition"
                 >
-                  {[searchInput && `"${searchInput}"`, selectedSource !== 'all' && selectedSourceLabel].filter(Boolean).join(' � ')}
+                  {[searchInput && `"${searchInput}"`, selectedSource !== 'all' && selectedSourceLabel].filter(Boolean).join('  ')}
                   <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
               )}
@@ -1121,19 +1207,19 @@ function DashboardContent() {
             <div className="flex items-center gap-1 bg-[#F5F7FA] p-0.5 rounded-lg border border-[#E2E8F0]">
               <button
                 onClick={() => { setCenterTab('feed'); }}
-                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition ${centerTab === 'feed' ? 'bg-white text-[#0F172A] border border-[#E2E8F0]' : 'text-[#475569] hover:text-[#0F172A]'}`}
+                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition ${centerTab === 'feed' ? 'bg-[#0083FF] text-white' : 'text-[#475569] hover:text-[#0F172A]'}`}
               >
                 Feed
               </button>
               <button
                 onClick={() => router.push('/dashboard/analyse')}
-                className="px-2.5 py-1 rounded-md text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] transition"
+                className="px-2.5 py-1 rounded-md text-[11.5px] font-medium text-[#475569] hover:bg-[#7C3AED] hover:text-white transition"
               >
                 Analyser
               </button>
               <button
                 onClick={() => { setCenterTab('saved'); }}
-                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition ${centerTab === 'saved' ? 'bg-white text-[#0F172A] border border-[#E2E8F0]' : 'text-[#475569] hover:text-[#0F172A]'}`}
+                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition ${centerTab === 'saved' ? 'bg-emerald-600 text-white' : 'text-[#475569] hover:text-[#0F172A]'}`}
               >
                 Saved Bids
               </button>
@@ -1148,13 +1234,13 @@ function DashboardContent() {
                   <div className="p-4 rounded-2xl border border-[#E2E8F0] bg-white hover:border-blue-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">Generated</span>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-600 text-white">Generated</span>
                         <span className="font-mono text-[11px] text-[#94A3B8]">Just now</span>
                       </div>
                       <h3 className="font-bold text-[14px] text-[#0F172A] truncate">{selectedTender.title}</h3>
                       <p className="text-[12px] text-[#475569] mt-0.5">{selectedTender.organization || selectedTender.source}</p>
                     </div>
-                    <button onClick={() => setCenterTab('feed')} className="bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#0066FF] border border-[#DBEAFE] text-[12px] font-semibold px-3.5 py-1.5 rounded-2xl shrink-0 transition">
+                    <button onClick={() => setCenterTab('feed')} className="bg-[#EBF4FF] hover:bg-[#C3DCFF] text-[#0083FF] border border-[#C3DCFF] text-[12px] font-semibold px-3.5 py-1.5 rounded-2xl shrink-0 transition">
                       Open in Studio
                     </button>
                   </div>
@@ -1167,13 +1253,13 @@ function DashboardContent() {
               </div>
             ) : loading ? (
               <div className="flex items-center justify-center h-40">
-                <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0066FF] border-t-transparent" />
+                <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0083FF] border-t-transparent" />
               </div>
             ) : error && !tenders.length ? (
               <div className="rounded-2xl border border-[#E2E8F0] bg-[#F5F7FA] p-10 text-center">
                 <p className="font-semibold text-[14px] text-[#0F172A] mb-1">No tenders found</p>
                 <p className="text-[12.5px] text-[#475569] mb-4">{error}</p>
-                <button onClick={() => fetchTenders('')} className="bg-[#0066FF] hover:bg-[#0052CC] text-white text-[12.5px] font-medium px-4 py-1.5 rounded-2xl transition">Reload</button>
+                <button onClick={() => fetchTenders('')} className="bg-[#0083FF] hover:bg-[#006ACC] text-white text-[12.5px] font-medium px-4 py-1.5 rounded-2xl transition">Reload</button>
               </div>
             ) : (
               <>
@@ -1212,7 +1298,7 @@ function DashboardContent() {
                   <div className="rounded-2xl border border-[#E2E8F0] bg-[#F5F7FA] p-10 text-center">
                     <p className="font-semibold text-[14px] text-[#0F172A] mb-1">No matching tenders</p>
                     <p className="text-[12.5px] text-[#475569] mb-4">Try clearing your filters or searching a different term.</p>
-                    <button onClick={() => { setSearchInput(''); setSelectedSource('all'); }} className="bg-[#0066FF] hover:bg-[#0052CC] text-white text-[12.5px] font-medium px-4 py-1.5 rounded-2xl transition">
+                    <button onClick={() => { setSearchInput(''); setSelectedSource('all'); }} className="bg-[#0083FF] hover:bg-[#006ACC] text-white text-[12.5px] font-medium px-4 py-1.5 rounded-2xl transition">
                       Reset Filters
                     </button>
                   </div>
@@ -1232,10 +1318,13 @@ function DashboardContent() {
               </svg>
               <h2 className="font-bold text-[14px] tracking-[-0.02em] text-[#0F172A] truncate">Generated Proposal</h2>
               {proposal && !generating && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">Ready</span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-md bg-emerald-600 text-white shrink-0">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/></svg>
+                  Ready
+                </span>
               )}
               {generating && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#EFF6FF] text-[#0066FF] border border-[#DBEAFE] shrink-0">Drafting�</span>
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#0F172A] text-white shrink-0">Drafting</span>
               )}
             </div>
             {proposal && !generating && (
@@ -1248,8 +1337,8 @@ function DashboardContent() {
                   Copy
                 </button>
                 <button
-                  onClick={() => { downloadDocx(proposal, selectedTender?.title || 'proposal'); showToast('Exporting�'); }}
-                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066FF] bg-[#EFF6FF] hover:bg-[#DBEAFE]/70 border border-[#DBEAFE] px-2 py-1 rounded-lg transition"
+                  onClick={() => { downloadDocx(proposal, selectedTender?.title || 'proposal'); showToast('Exporting'); }}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0083FF] bg-[#EBF4FF] hover:bg-[#C3DCFF]/70 border border-[#C3DCFF] px-2 py-1 rounded-lg transition"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                   Export .DOCX
@@ -1299,7 +1388,7 @@ function DashboardContent() {
                   { label: 'Custom Proposal', action: () => { setCustomMode(true); setQaOpen(false); router.push('/dashboard?custom=1'); } },
                 ].map(item => (
                   <button key={item.label} onClick={() => { item.action(); setQaOpen(false); }}
-                    className="w-full text-left px-2.5 py-2 rounded-2xl text-[12.5px] font-medium text-[#0F172A] hover:text-[#0066FF] hover:bg-[#EFF6FF] transition">
+                    className="w-full text-left px-2.5 py-2 rounded-2xl text-[12.5px] font-medium text-[#0F172A] hover:text-[#0083FF] hover:bg-[#EBF4FF] transition">
                     {item.label}
                   </button>
                 ))}
@@ -1307,7 +1396,7 @@ function DashboardContent() {
             )}
             <button
               onClick={() => setQaOpen(o => !o)}
-              className="bg-[#0066FF] hover:bg-[#0052CC] text-white rounded-full px-4 py-2.5 text-[13px] font-medium inline-flex items-center gap-1.5 transition ml-auto"
+              className="bg-[#0083FF] hover:bg-[#006ACC] text-white rounded-full px-4 py-2.5 text-[13px] font-medium inline-flex items-center gap-1.5 transition ml-auto"
               style={{ boxShadow: '0 8px 24px -4px rgba(0,102,255,0.35)' }}
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1326,35 +1415,44 @@ function DashboardContent() {
         />
       )}
 
-      {/* ── Missing Items Modal ───────────────────────────────────────────── */}
+      {/* -- Missing Items Modal --------------------------------------------- */}
       {showMissingModal && missingItems.length > 0 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             {/* Header */}
             <div className="px-5 py-4 border-b border-gray-100 flex items-start justify-between gap-3 shrink-0">
               <div>
-                <h2 className="text-sm font-bold text-gray-800">Items not in your catalogue</h2>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  The proposal was generated with estimated prices for these {missingItems.length} item{missingItems.length !== 1 ? 's' : ''}.
-                  Add real prices now or send a quote request to a supplier.
+                <h2 className="text-sm font-bold text-gray-800">
+                  {missingItems.length > 0 ? `${missingItems.length} item${missingItems.length !== 1 ? 's' : ''} not in your catalogue` : 'Pricing & Supplier'}
+                </h2>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {missingItems.length > 0
+                    ? 'Add real prices now, or send a quote request to a supplier … then regenerate the proposal with the actual prices.'
+                    : 'Your catalogue covers this tender. You can still send a supplier quote to verify or update prices before regenerating.'}
                 </p>
               </div>
-              <button onClick={() => setShowMissingModal(false)} className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 shrink-0">
+              <button onClick={() => setShowMissingModal(false)} className="text-gray-500 hover:text-gray-800 p-1 rounded-lg hover:bg-gray-100 shrink-0">
                 <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+              {missingItems.length === 0 && (
+                <div className="border border-gray-300 rounded-xl p-4 text-center space-y-1">
+                  <p className="text-sm font-semibold text-gray-800">Your catalogue covers this tender</p>
+                  <p className="text-xs text-gray-500">All items in this tender matched your pricing catalogue. You can still send a supplier quote to verify prices or get better rates.</p>
+                </div>
+              )}
               {missingItems.map((item, idx) => (
-                <div key={idx} className={`border rounded-xl p-3 space-y-2 transition ${item.saved ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
+                <div key={idx} className={`border rounded-xl p-3 space-y-2 transition ${item.saved ? 'border-green-500 bg-green-50' : 'border-gray-400'}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-gray-800">{item.name}</p>
                       {item.description && <p className="text-xs text-gray-500 mt-0.5">{item.description}</p>}
                       {item.unit && <p className="text-xs text-gray-400">Unit: {item.unit}</p>}
                     </div>
-                    {item.saved && <span className="text-xs text-green-600 font-semibold shrink-0">✓ Saved</span>}
+                    {item.saved && <span className="text-xs text-green-700 font-bold shrink-0">? Saved</span>}
                   </div>
                   {!item.saved && (
                     <div className="flex gap-2">
@@ -1363,14 +1461,14 @@ function DashboardContent() {
                         value={item.unit_price ?? ''}
                         onChange={e => setMissingItems(prev => prev.map((p, j) => j === idx ? { ...p, unit_price: e.target.value } : p))}
                         placeholder="Unit price (RWF)"
-                        className="flex-1 px-2 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="flex-1 px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-gray-500"
                       />
                       <input
                         type="number" min="0" step="0.1"
                         value={item.margin_pct ?? '0'}
                         onChange={e => setMissingItems(prev => prev.map((p, j) => j === idx ? { ...p, margin_pct: e.target.value } : p))}
                         placeholder="Margin %"
-                        className="w-20 px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-20 px-2 py-1.5 border border-gray-300 rounded-lg text-sm text-center focus:outline-none focus:border-gray-500"
                       />
                       <button
                         onClick={async () => {
@@ -1390,7 +1488,7 @@ function DashboardContent() {
                           const saveData = await res.json();
                           if (saveData.success) {
                             setMissingItems(prev => prev.map((p, j) => j === idx ? { ...p, saved: true } : p));
-                            setMissingItemMsg(`✓ "${item.name}" added to your catalogue!`);
+                            setMissingItemMsg(`? "${item.name}" added to your catalogue!`);
                           } else {
                             setMissingItemMsg(saveData.error || 'Failed to save item.');
                           }
@@ -1408,20 +1506,20 @@ function DashboardContent() {
               ))}
 
               {missingItemMsg && (
-                <p className={`text-xs font-medium ${missingItemMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{missingItemMsg}</p>
+                <p className={`text-xs font-medium ${missingItemMsg.startsWith('?') ? 'text-green-600' : 'text-red-500'}`}>{missingItemMsg}</p>
               )}
 
               {/* Ask a supplier section */}
               <div className="border-t border-gray-100 pt-4 space-y-2">
-                <p className="text-xs font-semibold text-gray-600">Don&apos;t know the prices? Ask a supplier:</p>
+                <p className="text-xs font-bold text-gray-800">Don&apos;t know the prices? Ask a supplier:</p>
                 <div className="flex flex-wrap gap-2">
                   <select value={missingQuoteSupplier} onChange={e => setMissingQuoteSupplier(e.target.value)}
-                    className="flex-1 min-w-[140px] px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    className="flex-1 min-w-[140px] px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:border-gray-500">
                     <option value="">Select supplier...</option>
                     {suppliersList.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
                   </select>
                   <select value={missingQuoteCategory} onChange={e => setMissingQuoteCategory(e.target.value)}
-                    className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:border-gray-500">
                     {categoryOptions.map(c => <option key={c} value={c}>{c === 'goods' ? 'Products / Goods' : c === 'service' ? 'Services' : c}</option>)}
                   </select>
                   <button
@@ -1436,7 +1534,7 @@ function DashboardContent() {
                       const res = await fetch('/api/supplier-quote/create', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-                        body: JSON.stringify({ supplierId: suppId || null, title: `Price Request — ${selectedTender?.title || 'Missing Items'}`, category: missingQuoteCategory, items }),
+                        body: JSON.stringify({ supplierId: suppId || null, title: `Price Request … ${selectedTender?.title || 'Missing Items'}`, category: missingQuoteCategory, items }),
                       });
                       const data = await res.json();
                       if (data.success) { setMissingQuoteLink(data.url); setMissingQuoteId(data.id); }
@@ -1445,15 +1543,15 @@ function DashboardContent() {
                     disabled={missingQuoteLoading || missingItems.every(i => i.saved)}
                     className="px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50"
                   >
-                    {missingQuoteLoading ? 'Generating…' : '🔗 Ask Supplier'}
+                    {missingQuoteLoading ? 'Generating…' : 'Ask Supplier'}
                   </button>
                 </div>
 
                 {missingQuoteLink && (
-                  <div className="bg-green-50 border border-green-200 rounded-xl p-3 space-y-2">
+                  <div className="bg-gray-50 border border-gray-300 rounded-xl p-3 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <input type="text" readOnly value={missingQuoteLink}
-                        className="flex-1 min-w-0 px-2 py-1.5 bg-white border border-green-200 rounded-lg text-xs text-gray-600" />
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white border border-gray-300 rounded-lg text-xs text-gray-700" />
                       <button onClick={() => navigator.clipboard.writeText(missingQuoteLink)}
                         className="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700">Copy</button>
                       {missingQuoteId && (
@@ -1468,7 +1566,7 @@ function DashboardContent() {
                                 body: JSON.stringify({ requestId: missingQuoteId, attachProductDocs: true }),
                               });
                               const data = await res.json();
-                              setMissingQuoteEmailMsg(data.success ? `✓ Email sent to ${data.to}` : (data.error || 'Failed to send.'));
+                              setMissingQuoteEmailMsg(data.success ? `? Email sent to ${data.to}` : (data.error || 'Failed to send.'));
                             } catch { setMissingQuoteEmailMsg('Network error.'); }
                             setMissingQuoteSending(false);
                             setTimeout(() => setMissingQuoteEmailMsg(''), 6000);
@@ -1476,7 +1574,7 @@ function DashboardContent() {
                           disabled={missingQuoteSending}
                           className="px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50"
                         >
-                          {missingQuoteSending ? '…' : '✉ Email'}
+                          {missingQuoteSending ? '…' : '? Email'}
                         </button>
                       )}
                       {suppliersList.find(s => s.name === missingQuoteSupplier)?.whatsapp && (
@@ -1484,14 +1582,14 @@ function DashboardContent() {
                           href={`https://wa.me/${suppliersList.find(s => s.name === missingQuoteSupplier)!.whatsapp!.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello ${missingQuoteSupplier}, please fill in your prices here: ${missingQuoteLink}`)}`}
                           target="_blank" rel="noopener noreferrer"
                           className="text-xs text-green-600 hover:text-green-700 font-medium"
-                        >WhatsApp →</a>
+                        >WhatsApp ?</a>
                       )}
                     </div>
                     {missingQuoteEmailMsg && (
-                      <p className={`text-xs font-medium ${missingQuoteEmailMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{missingQuoteEmailMsg}</p>
+                      <p className={`text-xs font-medium ${missingQuoteEmailMsg.startsWith('?') ? 'text-green-600' : 'text-red-500'}`}>{missingQuoteEmailMsg}</p>
                     )}
                     <p className="text-[11px] text-gray-400">
-                      When the supplier submits, go to <strong>Settings → Suppliers</strong> to accept with margin, then click <strong>⟳ Regenerate</strong> on this proposal.
+                      When the supplier submits, go to <strong>Settings ? Suppliers</strong> to accept with margin, then click <strong>? Regenerate</strong> on this proposal.
                     </p>
                   </div>
                 )}
@@ -1500,10 +1598,10 @@ function DashboardContent() {
 
             {/* Footer */}
             <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-between gap-2 shrink-0">
-              <p className="text-[11px] text-gray-400">Saved items are used automatically next time you generate.</p>
+              <p className="text-[11px] text-gray-500">Saved items are used automatically next time you generate.</p>
               <button
                 onClick={() => setShowMissingModal(false)}
-                className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition"
+                className="px-4 py-2 text-sm font-semibold text-gray-800 border border-gray-300 hover:bg-gray-100 rounded-xl transition"
               >
                 {missingItems.every(i => i.saved) ? 'Done' : 'Skip for now'}
               </button>
@@ -1519,8 +1617,13 @@ function DashboardContent() {
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<div className="flex-1 flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0066FF] border-t-transparent" /></div>}>
+    <Suspense fallback={<div className="flex-1 flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-4 border-[#0083FF] border-t-transparent" /></div>}>
       <DashboardContent />
     </Suspense>
   );
 }
+
+
+
+
+

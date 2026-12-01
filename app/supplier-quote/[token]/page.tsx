@@ -153,7 +153,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
-          <div className="text-5xl mb-4">🔗</div>
+          <img src="/logo.png" alt="pryro" className="h-8 w-auto object-contain mx-auto mb-6 opacity-50" />
           <h1 className="text-xl font-bold text-gray-800 mb-2">Link not found</h1>
           <p className="text-sm text-gray-500">This quote request link is invalid or has expired.</p>
         </div>
@@ -165,7 +165,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
-          <div className="text-5xl mb-4">✅</div>
+          <img src="/logo.png" alt="pryro" className="h-8 w-auto object-contain mx-auto mb-6" />
           <h1 className="text-xl font-bold text-gray-800 mb-2">Already submitted</h1>
           <p className="text-sm text-gray-500">Your prices for this quote request have already been submitted. Thank you!</p>
         </div>
@@ -177,7 +177,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
-          <div className="text-5xl mb-4">🎉</div>
+          <img src="/logo.png" alt="pryro" className="h-10 w-auto object-contain mx-auto mb-6" />
           <h1 className="text-xl font-bold text-gray-800 mb-2">Prices submitted!</h1>
           <p className="text-sm text-gray-500">Thank you. The requesting company has been notified and will review your prices shortly.</p>
         </div>
@@ -226,11 +226,10 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
         {/* Title */}
         <div className="bg-white border border-gray-200 rounded-xl p-6 mb-6 shadow-sm">
           <h1 className="text-lg font-bold text-gray-900 mb-1">
-            {quoteRequest?.title || 'Price Quotation Request'}
+            Hi, I need prices for the following items.
           </h1>
           <p className="text-sm text-gray-500">
-            We would like to know if you carry the following items and their current prices.
-            Please fill in the unit price for each item below and submit.
+            Please fill in the unit price for each item below and submit. Thank you!
           </p>
         </div>
 
@@ -306,12 +305,12 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
                     </tr>
                   ))}
                 </tbody>
-                <tfoot className="bg-blue-50 border-t-2 border-blue-100">
+                <tfoot className="bg-gray-100 border-t border-gray-200">
                   <tr>
                     <td colSpan={4} className="px-4 py-3 text-sm font-bold text-gray-700 text-right">
                       Grand Total (RWF):
                     </td>
-                    <td className="px-4 py-3 text-right font-bold text-blue-700">
+                    <td className="px-4 py-3 text-right font-bold text-gray-900">
                       {grandTotal.toLocaleString()}
                     </td>
                   </tr>
@@ -358,9 +357,9 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
                 </div>
               ))}
               {grandTotal > 0 && (
-                <div className="px-4 py-3 bg-blue-50 flex justify-between items-center">
+                <div className="px-4 py-3 bg-gray-100 flex justify-between items-center">
                   <span className="text-sm font-bold text-gray-700">Grand Total:</span>
-                  <span className="text-sm font-bold text-blue-700">{grandTotal.toLocaleString()} RWF</span>
+                  <span className="text-sm font-bold text-gray-900">{grandTotal.toLocaleString()} RWF</span>
                 </div>
               )}
             </div>
@@ -395,7 +394,7 @@ export default function SupplierQuotePage({ params }: { params: Promise<{ token:
           </button>
 
           <p className="text-center text-xs text-gray-400 mt-3">
-            By submitting you confirm that the prices above are accurate and current.pryro.com
+            By submitting you confirm that the prices above are accurate and current. visit tender.pryro.com
           </p>
         </form>
       </div>

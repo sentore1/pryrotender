@@ -43,6 +43,9 @@ const TOOL_ITEMS = [
   { label: 'Form Filler',      href: '/dashboard/form-filler',  icon: (
     <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
   ) },
+  { label: 'Supplier Quotes',  href: '/dashboard/supplier-quotes', icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0"/></svg>
+  ) },
   { label: 'Custom Proposal',  href: '/dashboard?custom=1',     icon: (
     <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
   ) },
@@ -65,6 +68,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
+  const [unreadQuotes, setUnreadQuotes] = useState(0);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
@@ -82,6 +86,13 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           setNavItems([DEFAULT_NAV_ITEMS[0], ...items] as typeof DEFAULT_NAV_ITEMS);
         }
       });
+      // Load unread (submitted) quote count for bell badge on avatar
+      supabase
+        .from('supplier_quote_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', session.user.id)
+        .eq('status', 'submitted')
+        .then(({ count }) => setUnreadQuotes(count || 0));
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -241,7 +252,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                 <p className="font-mono text-[10.5px] text-[#475569]">{profile.email}</p>
               </div>
               <Link href="/settings" onClick={() => setProfileOpen(false)}
-                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-2xl text-[12px] font-medium text-[#0F172A] hover:bg-[#EFF6FF] hover:text-[#0066FF] transition">
+                className="w-full flex items-center gap-2 px-2.5 py-2 rounded-2xl text-[12px] font-medium text-[#0F172A] hover:bg-[#EBF4FF] hover:text-[#0083FF] transition">
                 Settings
               </Link>
               <button onClick={handleLogout}
@@ -257,8 +268,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
             style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-[#0066FF] text-white font-bold text-xs flex items-center justify-center shrink-0">
-                {(profile.company_name || profile.email || '?')[0].toUpperCase()}
+              <div className="relative">
+                <div className="w-8 h-8 rounded-full bg-[#0083FF] text-white font-bold text-xs flex items-center justify-center">
+                  {(profile.company_name || profile.email || '?')[0].toUpperCase()}
+                </div>
+                {unreadQuotes > 0 && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[8px] font-bold rounded-full flex items-center justify-center border-2 border-white">
+                    {unreadQuotes > 9 ? '9+' : unreadQuotes}
+                  </span>
+                )}
               </div>
               <div className="min-w-0">
                 <p className="font-semibold text-[13px] text-[#0F172A] truncate leading-tight">
@@ -297,9 +315,17 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
             <img src="/logo.png" alt="pryro" className="h-5 w-auto object-contain" />
             <span className="font-bold text-[16px] tracking-[-0.03em] text-[#94A3B8]">pryro tender</span>
           </div>
-          <button onClick={() => setSidebarOpen(o => !o)} className="p-2 rounded-2xl border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA] transition">
-            ☰
-          </button>
+          <div className="flex items-center gap-2">
+            <Link href="/dashboard/supplier-quotes" className="relative p-2 rounded-2xl border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA] transition">
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+              {unreadQuotes > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">{unreadQuotes > 9 ? '9+' : unreadQuotes}</span>
+              )}
+            </Link>
+            <button onClick={() => setSidebarOpen(o => !o)} className="p-2 rounded-2xl border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA] transition">
+              ☰
+            </button>
+          </div>
         </div>
 
         {/* Mobile Sidebar Overlay */}

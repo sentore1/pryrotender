@@ -1878,7 +1878,7 @@ export default function SettingsPage() {
               ) : (
                 <div className="space-y-2">
                   {quoteRequests.map((qr) => (
-                    <div key={qr.id} className={`border rounded-lg p-3 ${qr.status === 'submitted' ? 'border-green-300 bg-green-50/50' : qr.status === 'accepted' ? 'border-blue-200' : 'border-gray-200'}`}>
+                    <div key={qr.id} className="border border-gray-200 rounded-lg p-3">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-gray-800 truncate">{qr.title}</p>
