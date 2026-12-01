@@ -691,6 +691,22 @@ function DashboardContent() {
   // Quick actions popover
   const [qaOpen, setQaOpen] = useState(false);
 
+  // Missing items modal (shown after Generate when items aren't in catalogue)
+  type MissingItemUI = { name: string; description?: string; unit?: string; estimated_qty?: number; unit_price?: string; margin_pct?: string; saved?: boolean };
+  const [missingItems, setMissingItems]             = useState<MissingItemUI[]>([]);
+  const [showMissingModal, setShowMissingModal]     = useState(false);
+  const [missingItemSaving, setMissingItemSaving]   = useState<string | null>(null);
+  const [missingItemMsg, setMissingItemMsg]         = useState('');
+  const [missingQuoteSupplier, setMissingQuoteSupplier] = useState('');
+  const [missingQuoteCategory, setMissingQuoteCategory] = useState('goods');
+  const [missingQuoteLink, setMissingQuoteLink]     = useState('');
+  const [missingQuoteId, setMissingQuoteId]         = useState('');
+  const [missingQuoteLoading, setMissingQuoteLoading] = useState(false);
+  const [missingQuoteSending, setMissingQuoteSending] = useState(false);
+  const [missingQuoteEmailMsg, setMissingQuoteEmailMsg] = useState('');
+  const [suppliersList, setSuppliersList]           = useState<{ id: string; name: string; whatsapp?: string }[]>([]);
+  const [categoryOptions, setCategoryOptions]       = useState<string[]>(['goods', 'service']);
+
   const sourceMenuRef = useRef<HTMLDivElement>(null);
   const qaRef = useRef<HTMLDivElement>(null);
 
@@ -757,6 +773,7 @@ function DashboardContent() {
 
   const generateProposal = async (tender: Tender) => {
     setSelectedTender(tender); setGenerating(true); setProposal(''); setError('');
+    setMissingItems([]); setShowMissingModal(false); setMissingQuoteLink(''); setMissingQuoteId('');
     try {
       const { data: { session } } = await (await import('@/lib/supabase')).supabase.auth.getSession();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -776,8 +793,30 @@ function DashboardContent() {
         }),
       });
       const data = await res.json();
-      if (data.success) { setProposal(data.proposal); showToast('Proposal ready'); }
-      else { setError(data.error || 'Failed.'); }
+      if (data.success) {
+        setProposal(data.proposal);
+        showToast('Proposal ready');
+        // Show missing items modal if the tender needs items not in the catalogue
+        if (data.missingItems?.length) {
+          setMissingItems(data.missingItems.map((item: any) => ({
+            ...item, unit_price: '', margin_pct: '0', saved: false,
+          })));
+          // Lazy-load suppliers + pricing categories for the ask-supplier flow
+          if (session?.access_token) {
+            try {
+              const [supRes, catRes] = await Promise.all([
+                fetch('/api/suppliers', { headers: { Authorization: `Bearer ${session.access_token}` } }),
+                fetch('/api/pricing-categories', { headers: { Authorization: `Bearer ${session.access_token}` } }),
+              ]);
+              const supData = await supRes.json();
+              const catData = await catRes.json();
+              if (supData.success) setSuppliersList(supData.suppliers.map((s: any) => ({ id: s.id, name: s.name, whatsapp: s.whatsapp })));
+              if (catData.success) setCategoryOptions(['goods', 'service', ...(catData.categories || []).map((c: any) => c.name)]);
+            } catch { /* non-critical */ }
+          }
+          setShowMissingModal(true);
+        }
+      } else { setError(data.error || 'Failed.'); }
     } catch { setError('Error.'); } finally { setGenerating(false); }
   };
 
@@ -1285,6 +1324,192 @@ function DashboardContent() {
           onClose={() => setDrawerTender(null)}
           onGenerate={() => { generateProposal(drawerTender); setDrawerTender(null); }}
         />
+      )}
+
+      {/* ── Missing Items Modal ───────────────────────────────────────────── */}
+      {showMissingModal && missingItems.length > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="px-5 py-4 border-b border-gray-100 flex items-start justify-between gap-3 shrink-0">
+              <div>
+                <h2 className="text-sm font-bold text-gray-800">Items not in your catalogue</h2>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  The proposal was generated with estimated prices for these {missingItems.length} item{missingItems.length !== 1 ? 's' : ''}.
+                  Add real prices now or send a quote request to a supplier.
+                </p>
+              </div>
+              <button onClick={() => setShowMissingModal(false)} className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+              {missingItems.map((item, idx) => (
+                <div key={idx} className={`border rounded-xl p-3 space-y-2 transition ${item.saved ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-gray-800">{item.name}</p>
+                      {item.description && <p className="text-xs text-gray-500 mt-0.5">{item.description}</p>}
+                      {item.unit && <p className="text-xs text-gray-400">Unit: {item.unit}</p>}
+                    </div>
+                    {item.saved && <span className="text-xs text-green-600 font-semibold shrink-0">✓ Saved</span>}
+                  </div>
+                  {!item.saved && (
+                    <div className="flex gap-2">
+                      <input
+                        type="number" min="0" step="1"
+                        value={item.unit_price ?? ''}
+                        onChange={e => setMissingItems(prev => prev.map((p, j) => j === idx ? { ...p, unit_price: e.target.value } : p))}
+                        placeholder="Unit price (RWF)"
+                        className="flex-1 px-2 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <input
+                        type="number" min="0" step="0.1"
+                        value={item.margin_pct ?? '0'}
+                        onChange={e => setMissingItems(prev => prev.map((p, j) => j === idx ? { ...p, margin_pct: e.target.value } : p))}
+                        placeholder="Margin %"
+                        className="w-20 px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <button
+                        onClick={async () => {
+                          if (!item.unit_price) return;
+                          setMissingItemSaving(item.name);
+                          const { data: { session } } = await (await import('@/lib/supabase')).supabase.auth.getSession();
+                          if (!session) { setMissingItemSaving(null); return; }
+                          const res = await fetch('/api/pricing-items', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                            body: JSON.stringify({
+                              name: item.name, description: item.description || null, unit: item.unit || null,
+                              unit_price: Number(item.unit_price) || 0, currency: 'RWF', category: 'goods',
+                              margin_pct: Number(item.margin_pct) || 0,
+                            }),
+                          });
+                          const saveData = await res.json();
+                          if (saveData.success) {
+                            setMissingItems(prev => prev.map((p, j) => j === idx ? { ...p, saved: true } : p));
+                            setMissingItemMsg(`✓ "${item.name}" added to your catalogue!`);
+                          } else {
+                            setMissingItemMsg(saveData.error || 'Failed to save item.');
+                          }
+                          setMissingItemSaving(null);
+                          setTimeout(() => setMissingItemMsg(''), 4000);
+                        }}
+                        disabled={!item.unit_price || missingItemSaving === item.name}
+                        className="px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {missingItemSaving === item.name ? '…' : 'Add'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {missingItemMsg && (
+                <p className={`text-xs font-medium ${missingItemMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{missingItemMsg}</p>
+              )}
+
+              {/* Ask a supplier section */}
+              <div className="border-t border-gray-100 pt-4 space-y-2">
+                <p className="text-xs font-semibold text-gray-600">Don&apos;t know the prices? Ask a supplier:</p>
+                <div className="flex flex-wrap gap-2">
+                  <select value={missingQuoteSupplier} onChange={e => setMissingQuoteSupplier(e.target.value)}
+                    className="flex-1 min-w-[140px] px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="">Select supplier...</option>
+                    {suppliersList.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+                  </select>
+                  <select value={missingQuoteCategory} onChange={e => setMissingQuoteCategory(e.target.value)}
+                    className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    {categoryOptions.map(c => <option key={c} value={c}>{c === 'goods' ? 'Products / Goods' : c === 'service' ? 'Services' : c}</option>)}
+                  </select>
+                  <button
+                    onClick={async () => {
+                      setMissingQuoteLoading(true); setMissingQuoteLink(''); setMissingQuoteId('');
+                      const { data: { session } } = await (await import('@/lib/supabase')).supabase.auth.getSession();
+                      if (!session?.access_token) { setMissingQuoteLoading(false); return; }
+                      const items = missingItems.filter(i => !i.saved).map(i => ({
+                        name: i.name, description: i.description || '', unit: i.unit || '', qty: i.estimated_qty || 1,
+                      }));
+                      const suppId = suppliersList.find(s => s.name === missingQuoteSupplier)?.id;
+                      const res = await fetch('/api/supplier-quote/create', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                        body: JSON.stringify({ supplierId: suppId || null, title: `Price Request — ${selectedTender?.title || 'Missing Items'}`, category: missingQuoteCategory, items }),
+                      });
+                      const data = await res.json();
+                      if (data.success) { setMissingQuoteLink(data.url); setMissingQuoteId(data.id); }
+                      setMissingQuoteLoading(false);
+                    }}
+                    disabled={missingQuoteLoading || missingItems.every(i => i.saved)}
+                    className="px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50"
+                  >
+                    {missingQuoteLoading ? 'Generating…' : '🔗 Ask Supplier'}
+                  </button>
+                </div>
+
+                {missingQuoteLink && (
+                  <div className="bg-green-50 border border-green-200 rounded-xl p-3 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input type="text" readOnly value={missingQuoteLink}
+                        className="flex-1 min-w-0 px-2 py-1.5 bg-white border border-green-200 rounded-lg text-xs text-gray-600" />
+                      <button onClick={() => navigator.clipboard.writeText(missingQuoteLink)}
+                        className="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700">Copy</button>
+                      {missingQuoteId && (
+                        <button
+                          onClick={async () => {
+                            setMissingQuoteSending(true);
+                            const { data: { session } } = await (await import('@/lib/supabase')).supabase.auth.getSession();
+                            try {
+                              const res = await fetch('/api/supplier-quote/send-email', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+                                body: JSON.stringify({ requestId: missingQuoteId, attachProductDocs: true }),
+                              });
+                              const data = await res.json();
+                              setMissingQuoteEmailMsg(data.success ? `✓ Email sent to ${data.to}` : (data.error || 'Failed to send.'));
+                            } catch { setMissingQuoteEmailMsg('Network error.'); }
+                            setMissingQuoteSending(false);
+                            setTimeout(() => setMissingQuoteEmailMsg(''), 6000);
+                          }}
+                          disabled={missingQuoteSending}
+                          className="px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                        >
+                          {missingQuoteSending ? '…' : '✉ Email'}
+                        </button>
+                      )}
+                      {suppliersList.find(s => s.name === missingQuoteSupplier)?.whatsapp && (
+                        <a
+                          href={`https://wa.me/${suppliersList.find(s => s.name === missingQuoteSupplier)!.whatsapp!.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello ${missingQuoteSupplier}, please fill in your prices here: ${missingQuoteLink}`)}`}
+                          target="_blank" rel="noopener noreferrer"
+                          className="text-xs text-green-600 hover:text-green-700 font-medium"
+                        >WhatsApp →</a>
+                      )}
+                    </div>
+                    {missingQuoteEmailMsg && (
+                      <p className={`text-xs font-medium ${missingQuoteEmailMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{missingQuoteEmailMsg}</p>
+                    )}
+                    <p className="text-[11px] text-gray-400">
+                      When the supplier submits, go to <strong>Settings → Suppliers</strong> to accept with margin, then click <strong>⟳ Regenerate</strong> on this proposal.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-between gap-2 shrink-0">
+              <p className="text-[11px] text-gray-400">Saved items are used automatically next time you generate.</p>
+              <button
+                onClick={() => setShowMissingModal(false)}
+                className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition"
+              >
+                {missingItems.every(i => i.saved) ? 'Done' : 'Skip for now'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <Toast message={toast.message} visible={toast.visible} />
