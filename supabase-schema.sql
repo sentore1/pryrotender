@@ -5,6 +5,11 @@
 -- alter table profiles add column if not exists required_documents text[] default '{}';
 -- alter table profiles add column if not exists former_clients jsonb default '[]';
 -- alter table profiles add column if not exists sidebar_categories text[] default '{}';
+-- alter table profiles add column if not exists stamp_url text;
+-- alter table profiles add column if not exists proposal_length text default '10'; -- '1' | '10' | '20'
+-- alter table profiles add column if not exists proposal_header_image_url text;
+-- alter table profiles add column if not exists proposal_header_text text;
+-- alter table profiles add column if not exists proposal_footer_text text;
 
 create table profiles (
   id uuid references auth.users on delete cascade primary key,
@@ -20,6 +25,10 @@ create table profiles (
   company_phone text,
   company_website text,
   company_ref_prefix text,
+  proposal_length text default '10', -- '1' (1 page) | '10' (10 pages) | '20' (20 pages)
+  proposal_header_image_url text,      -- custom letterhead banner image
+  proposal_header_text text,           -- custom header line
+  proposal_footer_text text,           -- custom footer block below signature
   created_at timestamptz default now()
 );
 

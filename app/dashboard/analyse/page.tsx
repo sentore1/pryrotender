@@ -159,8 +159,28 @@ async function downloadProposalDocx(
   companyEmail?: string,
   companyWebsite?: string,
   refNumber?: string,
+  headerImageUrl?: string,
+  headerText?: string,
+  footerText?: string,
 ) {
   const children: (Paragraph | Table)[] = [];
+
+  // ── HEADER: Custom banner image (user-designed letterhead) ───
+  if (headerImageUrl) {
+    const buf = await urlToBuffer(headerImageUrl);
+    if (buf) {
+      const imgType = detectImageType(buf);
+      const natural = await getImageDimensions(buf);
+      const { width, height } = natural
+        ? scaleToFit(natural.width, natural.height, 600, 130)
+        : { width: 600, height: 100 };
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
+        spacing: { after: 120 },
+      }));
+    }
+  }
 
   // ── HEADER: Logo only (full width, natural proportions) ─────
   if (logoUrl) {
@@ -200,6 +220,16 @@ async function downloadProposalDocx(
         font: TNR,
       })],
       spacing: { after: 40 },
+    }));
+  }
+
+  // ── HEADER: Custom header text (below company info) ──────────
+  if (headerText) {
+    children.push(new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [new TextRun({ text: headerText, size: 22, bold: true, color: BLACK, font: TNR })],
+      spacing: { before: 120, after: 120 },
+      border: { bottom: { style: 'single', size: 6, color: '999999', space: 4 } },
     }));
   }
 
@@ -309,6 +339,18 @@ async function downloadProposalDocx(
     }
   }
 
+  // ── FOOTER: Custom footer text (user-designed) ────────────────
+  if (footerText) {
+    for (const ftLine of footerText.split('\n').filter(l => l.trim())) {
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new TextRun({ text: ftLine.trim(), size: 18, color: '555555', font: TNR, italics: true })],
+        spacing: { before: 240, after: 40 },
+        border: { top: { style: 'single', size: 6, color: '999999', space: 4 } },
+      }));
+    }
+  }
+
   // ── BUILD AND SAVE ───────────────────────────────────────────
   const doc = new Document({
     styles: {
@@ -336,6 +378,9 @@ type ProposalData = {
   companyEmail?: string;
   companyWebsite?: string;
   refNumber?: string;
+  headerImageUrl?: string;
+  headerText?: string;
+  footerText?: string;
 };
 
 export default function AnalyseTenderPage() {
@@ -451,12 +496,21 @@ export default function AnalyseTenderPage() {
       accessToken = session?.access_token;
 
       if (user?.id) {
-        const { data: p } = await supabase
+        const { data: p, error: pErr } = await supabase
           .from('profiles')
-          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,logo_url,signature_url')
+          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,logo_url,signature_url,proposal_header_image_url,proposal_header_text,proposal_footer_text')
           .eq('id', user.id)
           .single();
-        profileData = p;
+        if (p) profileData = p;
+        else if (pErr && /column/i.test(pErr.message || '')) {
+          // New design columns not in the DB yet — fall back to base columns
+          const { data: basic } = await supabase
+            .from('profiles')
+            .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,logo_url,signature_url')
+            .eq('id', user.id)
+            .single();
+          profileData = basic;
+        }
       }
 
       const res = await fetch('/api/generate-proposal-from-analysis', {
@@ -485,6 +539,9 @@ export default function AnalyseTenderPage() {
           companyEmail: profileData?.company_email || data.profile?.companyEmail,
           companyWebsite: profileData?.company_website || data.profile?.companyWebsite,
           refNumber: refNumber || data.profile?.refNumber,
+          headerImageUrl: profileData?.proposal_header_image_url || data.profile?.headerImageUrl,
+          headerText: profileData?.proposal_header_text || data.profile?.headerText,
+          footerText: profileData?.proposal_footer_text || data.profile?.footerText,
         });
         setView('proposal');
 
@@ -698,7 +755,7 @@ export default function AnalyseTenderPage() {
               <div className="flex gap-2">
                 <button onClick={() => navigator.clipboard.writeText(proposal.content)} className="text-xs text-gray-500 hover:text-blue-600 px-2 py-1 rounded hover:bg-gray-50">Copy</button>
                 <button
-                  onClick={() => downloadProposalDocx(proposal.content, `proposal_${tenderFilename}.docx`, proposal.logoUrl, proposal.signatureUrl, proposal.companyName, proposal.companyAddress, proposal.companyPhone, proposal.companyEmail, proposal.companyWebsite, proposal.refNumber)}
+                  onClick={() => downloadProposalDocx(proposal.content, `proposal_${tenderFilename}.docx`, proposal.logoUrl, proposal.signatureUrl, proposal.companyName, proposal.companyAddress, proposal.companyPhone, proposal.companyEmail, proposal.companyWebsite, proposal.refNumber, proposal.headerImageUrl, proposal.headerText, proposal.footerText)}
                   className="text-xs bg-blue-600 text-white hover:bg-blue-700 px-3 py-1.5 rounded-lg font-semibold">
                   ↓ Download DOCX
                 </button>

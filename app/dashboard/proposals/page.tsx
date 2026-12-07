@@ -99,14 +99,28 @@ function buildTable(tableLines: string[]): Table {
 async function downloadDocx(content: string, filename: string) {
   const { data: { user } } = await supabase.auth.getUser();
   let logoUrl = '', sigUrl = '', companyName = '', companyAddress = '',
-      companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '';
+      companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '',
+      headerImageUrl = '', headerText = '', footerText = '';
 
   if (user) {
-    const { data: p } = await supabase
-      .from('profiles')
-      .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix')
-      .eq('id', user.id)
-      .single();
+    let p: any = null;
+    {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text')
+        .eq('id', user.id)
+        .single();
+      if (data) p = data;
+      else if (error && /column/i.test(error.message || '')) {
+        // New design columns not added to the DB yet — fall back to base columns
+        const { data: basic } = await supabase
+          .from('profiles')
+          .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix')
+          .eq('id', user.id)
+          .single();
+        p = basic || null;
+      }
+    }
     if (p) {
       logoUrl       = p.logo_url        || '';
       sigUrl        = p.signature_url   || '';
@@ -115,6 +129,9 @@ async function downloadDocx(content: string, filename: string) {
       companyPhone  = p.company_phone   || '';
       companyEmail  = p.company_email   || '';
       companyWebsite= p.company_website || '';
+      headerImageUrl = p.proposal_header_image_url || '';
+      headerText     = p.proposal_header_text      || '';
+      footerText     = p.proposal_footer_text      || '';
       refNumber     = p.company_ref_prefix
         ? `${p.company_ref_prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`
         : '';
@@ -122,6 +139,21 @@ async function downloadDocx(content: string, filename: string) {
   }
 
   const children: (Paragraph | Table)[] = [];
+
+  // ── Custom header banner image (user-designed letterhead) ────
+  if (headerImageUrl) {
+    const buf = await urlToBuffer(headerImageUrl);
+    if (buf) {
+      const imgType = detectImageType(buf);
+      const nat = await getImageDimensions(buf);
+      const { width, height } = nat ? scaleToFit(nat.width, nat.height, 600, 130) : { width: 600, height: 100 };
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
+        spacing: { after: 120 },
+      }));
+    }
+  }
 
   // ── Logo ────────────────────────────────────────────────────
   if (logoUrl) {
@@ -146,6 +178,16 @@ async function downloadDocx(content: string, filename: string) {
     children.push(new Paragraph({
       children: [new TextRun({ text: info, size: 20, bold: info === companyName, color: BLACK, font: TNR })],
       spacing: { after: 40 },
+    }));
+  }
+
+  // ── Custom header text (below company info) ──────────────────
+  if (headerText) {
+    children.push(new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [new TextRun({ text: headerText, size: 22, bold: true, color: BLACK, font: TNR })],
+      spacing: { before: 120, after: 120 },
+      border: { bottom: { style: 'single', size: 6, color: '999999', space: 4 } },
     }));
   }
 
@@ -229,6 +271,18 @@ async function downloadDocx(content: string, filename: string) {
     }
   }
 
+  // ── Custom footer text (user-designed) ──────────────────────
+  if (footerText) {
+    for (const ftLine of footerText.split('\n').filter(l => l.trim())) {
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new TextRun({ text: ftLine.trim(), size: 18, color: '555555', font: TNR, italics: true })],
+        spacing: { before: 240, after: 40 },
+        border: { top: { style: 'single', size: 6, color: '999999', space: 4 } },
+      }));
+    }
+  }
+
   const doc = new Document({
     styles: { default: { document: { run: { font: TNR, size: BODY_SIZE, color: BLACK } } } },
     sections: [{ children }],
@@ -282,14 +336,27 @@ function mdToHtml(content: string): string {
 async function downloadPdf(content: string, tenderName: string) {
   const { data: { user } } = await supabase.auth.getUser();
   let logoUrl = '', sigUrl = '', companyName = '', companyAddress = '',
-      companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '';
+      companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '',
+      headerImageUrl = '', headerText = '', footerText = '';
 
   if (user) {
-    const { data: p } = await supabase
-      .from('profiles')
-      .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix')
-      .eq('id', user.id)
-      .single();
+    let p: any = null;
+    {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text')
+        .eq('id', user.id)
+        .single();
+      if (data) p = data;
+      else if (error && /column/i.test(error.message || '')) {
+        const { data: basic } = await supabase
+          .from('profiles')
+          .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix')
+          .eq('id', user.id)
+          .single();
+        p = basic || null;
+      }
+    }
     if (p) {
       logoUrl        = p.logo_url        || '';
       sigUrl         = p.signature_url   || '';
@@ -297,6 +364,9 @@ async function downloadPdf(content: string, tenderName: string) {
       companyAddress = p.company_address || '';
       companyPhone   = p.company_phone   || '';
       companyEmail   = p.company_email   || '';
+      headerImageUrl = p.proposal_header_image_url || '';
+      headerText     = p.proposal_header_text      || '';
+      footerText     = p.proposal_footer_text      || '';
       companyWebsite = p.company_website || '';
       refNumber      = p.company_ref_prefix
         ? `${p.company_ref_prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`
@@ -313,9 +383,11 @@ async function downloadPdf(content: string, tenderName: string) {
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: 'Times New Roman', Times, serif; font-size: 11pt; color: #000; padding: 30mm 20mm; }
+  .header-banner { width: 100%; max-height: 130px; object-fit: contain; margin-bottom: 12px; display: block; }
   .header-logo { max-width: 180px; max-height: 70px; object-fit: contain; margin-bottom: 10px; display: block; }
   .header-info { font-size: 10pt; margin-bottom: 2px; }
   .header-info.bold { font-weight: bold; }
+  .custom-header-text { font-size: 11pt; font-weight: bold; text-align: center; margin: 10px 0; padding-bottom: 6px; border-bottom: 1px solid #999; }
   .spacer { height: 16px; }
   h2 { font-size: 13pt; font-weight: bold; color: #000; margin: 18px 0 8px 0; }
   h3 { font-size: 12pt; font-weight: bold; color: #000; margin: 12px 0 6px 0; }
@@ -329,9 +401,11 @@ async function downloadPdf(content: string, tenderName: string) {
   .footer-name { font-weight: bold; font-size: 11pt; }
   .footer-label { font-size: 10pt; color: #444; margin: 2px 0 8px 0; }
   .footer-sig { max-width: 180px; max-height: 90px; object-fit: contain; margin-top: 6px; display: block; }
+  .custom-footer-text { margin-top: 24px; padding-top: 8px; border-top: 1px solid #999; font-size: 9pt; font-style: italic; color: #555; text-align: center; line-height: 1.4; }
   @media print { body { padding: 15mm 15mm; } }
 </style>
 </head><body>
+${headerImageUrl ? `<img class="header-banner" src="${headerImageUrl}" />` : ''}
 ${logoUrl ? `<img class="header-logo" src="${logoUrl}" />` : ''}
 ${companyName    ? `<div class="header-info bold">${companyName}</div>`    : ''}
 ${companyAddress ? `<div class="header-info">${companyAddress}</div>`      : ''}
@@ -340,12 +414,14 @@ ${companyEmail   ? `<div class="header-info">${companyEmail}</div>`        : ''}
 ${companyWebsite ? `<div class="header-info">${companyWebsite}</div>`      : ''}
 ${refNumber      ? `<div class="header-info">Ref: ${refNumber}</div>`      : ''}
 <div class="header-info">Date: ${dateStr}</div>
+${headerText ? `<div class="custom-header-text">${headerText}</div>` : ''}
 <div class="spacer"></div>
 ${bodyHtml}
 <div class="footer">
   ${companyName ? `<div class="footer-name">${companyName}</div>` : ''}
   <div class="footer-label">Authorized Signatory</div>
   ${sigUrl ? `<img class="footer-sig" src="${sigUrl}" />` : ''}
+  ${footerText ? `<div class="custom-footer-text">${footerText.replace(/\n/g, '<br/>')}</div>` : ''}
 </div>
 </body></html>`;
 

@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
     const token = extractToken(request);
     let userId: string | null = null;
     let enrichedCompanyInfo = companyInfo || {};
+    let proposalLength: '1' | '10' | '20' | undefined;
 
     if (token) {
       try {
@@ -52,6 +53,17 @@ export async function POST(request: NextRequest) {
         const { data: { user } } = await client.auth.getUser();
         if (user) {
           userId = user.id;
+
+          // Always load proposal length preference from profile
+          try {
+            const { data: lenRow } = await client
+              .from('profiles')
+              .select('proposal_length')
+              .eq('id', user.id)
+              .single();
+            const pl = lenRow?.proposal_length;
+            if (pl === '1' || pl === '10' || pl === '20') proposalLength = pl;
+          } catch { /* default length if unavailable */ }
 
           // If no companyInfo passed, pull from profile
           if (!companyInfo) {
@@ -89,7 +101,7 @@ export async function POST(request: NextRequest) {
       } catch { /* continue without auth enrichment */ }
     }
 
-    const proposal = await generateProposal(tenderDetails, requirements, enrichedCompanyInfo);
+    const proposal = await generateProposal(tenderDetails, requirements, enrichedCompanyInfo, proposalLength);
 
     // Detect items in the tender that aren't in the user's pricing catalogue
     let missingItems: { name: string; description?: string; unit?: string; estimated_qty?: number }[] = [];

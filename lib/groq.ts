@@ -5,7 +5,8 @@ const GROQ_MODEL = 'qwen/qwen3.8-27b';
 export async function generateProposal(
   tenderDetails: string,
   requirements: string,
-  companyInfo?: { name?: string; address?: string; phone?: string; email?: string; website?: string; refNumber?: string; bio?: string; requiredDocuments?: string[]; formerClients?: { name: string; project: string }[]; pricingItems?: { name: string; description?: string; unit?: string; unit_price: number; currency?: string; category?: string; margin_pct?: number }[]; documents?: { name: string; doc_type: string; description?: string | null }[] }
+  companyInfo?: { name?: string; address?: string; phone?: string; email?: string; website?: string; refNumber?: string; bio?: string; requiredDocuments?: string[]; formerClients?: { name: string; project: string }[]; pricingItems?: { name: string; description?: string; unit?: string; unit_price: number; currency?: string; category?: string; margin_pct?: number }[]; documents?: { name: string; doc_type: string; description?: string | null }[] },
+  proposalLength?: '1' | '10' | '20'
 ): Promise<string> {
   if (!hasGroqKey()) {
     return generateMockProposal(tenderDetails, requirements, companyInfo);
@@ -40,6 +41,14 @@ export async function generateProposal(
     ? `\nCERTIFICATES & ATTACHMENTS AVAILABLE (mention the relevant ones as enclosures):\n${co.documents.map(d => `- ${d.doc_type === 'certificate' ? 'Certificate of Completion' : d.doc_type === 'client' ? 'Client Reference Document' : 'Product Attachment'}: ${d.name}${d.description ? ` — ${d.description}` : ''}`).join('\n')}`
     : '';
 
+  const lengthGuide = proposalLength === '1'
+    ? '400–600 words. Write one concise executive overview only — no sub-sections, no tables, no budget breakdown. Tight and punchy.'
+    : proposalLength === '20'
+    ? '5000–7000 words. Expand every section with full technical depth, detailed tables, and thorough justification.'
+    : '2500–3500 words. Full formal proposal covering all required sections below.';
+
+  const maxTokens = proposalLength === '1' ? 1200 : proposalLength === '20' ? 16000 : 8000;
+
   const prompt = `You are an expert procurement proposal writer in Rwanda with 15+ years of experience writing winning tenders.
 
 SUBMITTING COMPANY:
@@ -56,7 +65,7 @@ ${tenderDetails}
 REQUIREMENTS:
 ${requirements}
 
-Write a COMPREHENSIVE, FORMAL, PROFESSIONAL proposal (2500-3500 words). Use formal business English.
+Write a COMPREHENSIVE, FORMAL, PROFESSIONAL proposal. Length: ${lengthGuide} Use formal business English.
 
 STRICT FORMATTING RULES:
 - Do NOT use box-drawing characters anywhere
@@ -119,12 +128,18 @@ If CERTIFICATES & ATTACHMENTS AVAILABLE were provided, finish with an "## ENCLOS
 
 Write formally and persuasively with Rwanda-specific context. Every table must be properly formatted markdown.`;
 
+// For 1-page proposals, override the section list with a minimal structure
+const onePagePrompt = prompt.replace(
+  /REQUIRED SECTIONS:[\s\S]*?Write formally and persuasively/,
+  `REQUIRED STRUCTURE (single page only — do NOT use multiple numbered sections, do NOT include any tables, do NOT include budget breakdowns):\n\n## 1. EXECUTIVE PROPOSAL\nA single heading covering: who you are (1-2 sentences), what you offer (2-3 sentences), 3 key value propositions as hyphen bullets, price summary in one sentence, and a closing commitment statement. That is all — keep it within the word limit.\n\nWrite formally and persuasively`
+);
+
   try {
     return await callGroq({
       model: GROQ_MODEL,
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: proposalLength === '1' ? onePagePrompt : prompt }],
       temperature: 0.7,
-      max_tokens: 8000,
+      max_tokens: maxTokens,
     });
   } catch (error) {
     console.error('Error calling Groq API:', error);

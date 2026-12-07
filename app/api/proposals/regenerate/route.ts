@@ -59,11 +59,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'This proposal has no stored analysis to regenerate from.' }, { status: 400 });
     }
 
-    const { data: profile } = await client
-      .from('profiles')
-      .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients')
-      .eq('id', user.id)
-      .single();
+    let profile: any;
+    {
+      const { data, error } = await client
+        .from('profiles')
+        .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,proposal_length')
+        .eq('id', user.id)
+        .single();
+      if (data) {
+        profile = data;
+      } else {
+        // proposal_length column may not exist yet — retry without it
+        const { data: basic } = await client
+          .from('profiles')
+          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients')
+          .eq('id', user.id)
+          .single();
+        profile = basic || null;
+      }
+    }
+
+    const proposalLength: '1' | '10' | '20' | undefined =
+      profile?.proposal_length === '1' || profile?.proposal_length === '10' || profile?.proposal_length === '20'
+        ? profile.proposal_length
+        : undefined;
 
     const { data: notif } = await client
       .from('notification_preferences')
@@ -101,7 +120,7 @@ export async function POST(request: NextRequest) {
       formerClients: profile?.former_clients,
       pricingItems: priceItems,
       documents: companyDocs,
-    });
+    }, proposalLength);
 
     const { data: saved, error: saveErr } = await client
       .from('proposals')

@@ -70,6 +70,13 @@ export default function SettingsPage() {
   const [formerClients, setFormerClients] = useState<{ name: string; project: string }[]>([]);
   const [clientInput, setClientInput] = useState({ name: '', project: '' });
 
+  // Proposal design & length
+  const [proposalLength, setProposalLength] = useState<'1' | '10' | '20'>('10');
+  const [headerText, setHeaderText] = useState('');
+  const [footerText, setFooterText] = useState('');
+  const [headerImageUrl, setHeaderImageUrl] = useState('');
+  const [headerImageFile, setHeaderImageFile] = useState<File | null>(null);
+
   // Employees / CVs
   type Employee = { id: string; name: string; role: string; bio: string; skills: string[]; experience_years: string; cv_url: string };
   const [employees, setEmployees]         = useState<Employee[]>([]);
@@ -155,6 +162,10 @@ export default function SettingsPage() {
         setBio(p.company_bio || '');
         setRequiredDocs(p.required_documents || []);
         setFormerClients(p.former_clients || []);
+        setProposalLength((p.proposal_length as '1' | '10' | '20') || '10');
+        setHeaderText(p.proposal_header_text || '');
+        setFooterText(p.proposal_footer_text || '');
+        setHeaderImageUrl(p.proposal_header_image_url || '');
         if (p.sidebar_categories?.length) {
           setSidebarItems(p.sidebar_categories.map((cat: string) => ALL_NAV_CATS.find(n => n.cat === cat) || { label: cat, cat }));
         }
@@ -317,7 +328,21 @@ export default function SettingsPage() {
 
   const saveProposal = async () => {
     setSaving(true);
-    await supabase.from('profiles').update({ company_bio: bio, required_documents: requiredDocs, former_clients: formerClients }).eq('id', userIdRef.current);
+    let hImgUrl = headerImageUrl;
+    if (headerImageFile) {
+      hImgUrl = await uploadFile(headerImageFile, `${userIdRef.current}/proposal-header`);
+      setHeaderImageUrl(hImgUrl);
+      setHeaderImageFile(null);
+    }
+    await supabase.from('profiles').update({
+      company_bio: bio,
+      required_documents: requiredDocs,
+      former_clients: formerClients,
+      proposal_length: proposalLength,
+      proposal_header_text: headerText,
+      proposal_footer_text: footerText,
+      proposal_header_image_url: hImgUrl,
+    }).eq('id', userIdRef.current);
     setSaved(true); setTimeout(() => setSaved(false), 2000);
     setSaving(false);
   };
@@ -1158,6 +1183,65 @@ export default function SettingsPage() {
                 ))}
                 {formerClients.length === 0 && <p className="text-xs text-gray-400 text-center py-3">No clients added yet.</p>}
               </div>
+            </div>
+
+            {/* ── Proposal Length ──────────────────────────────────────── */}
+            <div>
+              <h2 className="font-semibold text-gray-800 mb-1">Proposal Length</h2>
+              <p className="text-xs text-gray-400 mb-3">Choose how long the AI-generated proposal should be. Longer proposals include more detail in every section.</p>
+              <div className="grid grid-cols-3 gap-3">
+                {([
+                  { value: '1',  label: '1 Page',   desc: '~500 words\nBrief overview' },
+                  { value: '10', label: '10 Pages',  desc: '~2500–3500 words\nFull formal proposal' },
+                  { value: '20', label: '20 Pages',  desc: '~5000–7000 words\nComprehensive & detailed' },
+                ] as const).map(opt => (
+                  <button key={opt.value} onClick={() => setProposalLength(opt.value)}
+                    className={`flex flex-col items-center gap-1 p-3 rounded-xl border-2 text-center transition ${proposalLength === opt.value ? 'border-blue-600 bg-blue-50' : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'}`}>
+                    <span className={`text-sm font-bold ${proposalLength === opt.value ? 'text-blue-700' : 'text-gray-800'}`}>{opt.label}</span>
+                    <span className="text-xs text-gray-500 whitespace-pre-line leading-tight">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* ── Custom Header Design ─────────────────────────────────── */}
+            <div>
+              <h2 className="font-semibold text-gray-800 mb-1">Custom Proposal Header</h2>
+              <p className="text-xs text-gray-400 mb-3">Add a custom header image (e.g. letterhead banner) and text that appears at the top of every generated proposal and downloaded PDF/DOCX.</p>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs font-medium text-gray-600 block mb-1">Header Banner Image</label>
+                  <input type="file" accept="image/*"
+                    onChange={e => { const f = e.target.files?.[0]; if (f) { setHeaderImageFile(f); setHeaderImageUrl(URL.createObjectURL(f)); } }}
+                    className="block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
+                  <p className="text-xs text-gray-400 mt-1">Displayed above your company logo/info. Ideal size: 1200×200px.</p>
+                  {headerImageUrl && (
+                    <div className="mt-2 relative inline-block">
+                      <img src={headerImageUrl} className="max-h-20 object-contain rounded border border-gray-200 bg-gray-50 p-1" alt="header preview" />
+                      <button onClick={() => { setHeaderImageUrl(''); setHeaderImageFile(null); }}
+                        className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center hover:bg-red-600">✕</button>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-gray-600 block mb-1">Header Text (optional)</label>
+                  <input type="text" value={headerText} onChange={e => setHeaderText(e.target.value)}
+                    placeholder="e.g. CONFIDENTIAL TENDER SUBMISSION — Ref No. 2026/001"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  <p className="text-xs text-gray-400 mt-1">Appears as a styled line below the banner image.</p>
+                </div>
+              </div>
+            </div>
+
+            {/* ── Custom Footer Design ─────────────────────────────────── */}
+            <div>
+              <h2 className="font-semibold text-gray-800 mb-1">Custom Proposal Footer</h2>
+              <p className="text-xs text-gray-400 mb-3">Add a custom footer line that appears at the bottom of every generated proposal, below the signature. Leave blank to use the default "Authorized Signatory" label.</p>
+              <textarea value={footerText} onChange={e => setFooterText(e.target.value)} rows={2}
+                placeholder="e.g. This proposal is valid for 30 days from the date of submission. For enquiries contact: info@company.rw | +250 788 000 000"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
             </div>
 
             <button onClick={saveProposal} disabled={saving}

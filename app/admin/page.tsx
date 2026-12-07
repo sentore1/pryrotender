@@ -166,6 +166,13 @@ export default function AdminPage() {
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
+  // create user modal
+  const blankNewUser = () => ({ email: '', password: '', companyName: '', role: 'user', plan: 'none', months: 1 });
+  const [showCreateUser, setShowCreateUser] = useState(false);
+  const [newUser, setNewUser] = useState(blankNewUser());
+  const [createLoading, setCreateLoading] = useState(false);
+  const [createMsg, setCreateMsg] = useState('');
+
   // pending payments
   const [pendingPayments, setPendingPayments] = useState<PendingPayment[]>([]);
   const [pendingLoading, setPendingLoading] = useState(false);
@@ -227,6 +234,38 @@ export default function AdminPage() {
     }
     setAnalyticsLoading(false);
   }, [api, token]);
+
+  // ── Create user ──────────────────────────────────────────────────────────
+  const createUser = async () => {
+    if (!newUser.email.trim() || !newUser.password.trim()) {
+      setCreateMsg('Email and password are required.');
+      return;
+    }
+    setCreateLoading(true); setCreateMsg('');
+    const body: Record<string, any> = {
+      action: 'create-user',
+      email: newUser.email.trim(),
+      password: newUser.password,
+      companyName: newUser.companyName.trim() || undefined,
+      role: newUser.role === 'admin' ? 'admin' : 'user',
+    };
+    if (newUser.plan !== 'none') {
+      body.plan   = newUser.plan;
+      body.months = Number(newUser.months) || 1;
+    }
+    const data = await api('POST', {}, body);
+    if (data?.success) {
+      // Prepend the new user to the lists
+      setUsers(prev => [data.user, ...prev]);
+      setFiltered(prev => [data.user, ...prev]);
+      setShowCreateUser(false);
+      setNewUser(blankNewUser());
+      showToast(`✓ User ${data.user.email} created!`);
+    } else {
+      setCreateMsg(data?.error || 'Failed to create user.');
+    }
+    setCreateLoading(false);
+  };
 
   // ── Load users ────────────────────────────────────────────────────────────
   const loadUsers = useCallback(async () => {
@@ -566,6 +605,12 @@ export default function AdminPage() {
               </select>
               <button onClick={loadUsers} className="flex items-center gap-1.5 px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition">
                 <RefreshCw size={13} /> Refresh
+              </button>
+              <button
+                onClick={() => { setShowCreateUser(true); setCreateMsg(''); setNewUser(blankNewUser()); }}
+                className="flex items-center gap-1.5 px-3 py-2 text-sm bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition"
+              >
+                <Users size={13} /> + Add User
               </button>
               <span className="ml-auto text-xs text-gray-400 self-center">{filtered.length} users</span>
             </div>
@@ -1234,6 +1279,116 @@ export default function AdminPage() {
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════ CREATE USER MODAL ══════════════════ */}
+      {showCreateUser && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-gray-900">Create New User</h3>
+              <button onClick={() => setShowCreateUser(false)} className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
+            </div>
+
+            {/* Email */}
+            <div>
+              <label className="text-xs font-medium text-gray-600 block mb-1">Email <span className="text-red-500">*</span></label>
+              <input
+                type="email"
+                value={newUser.email}
+                onChange={e => setNewUser(u => ({ ...u, email: e.target.value }))}
+                placeholder="user@example.com"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            {/* Password */}
+            <div>
+              <label className="text-xs font-medium text-gray-600 block mb-1">Password <span className="text-red-500">*</span></label>
+              <input
+                type="password"
+                value={newUser.password}
+                onChange={e => setNewUser(u => ({ ...u, password: e.target.value }))}
+                placeholder="Min 6 characters"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            {/* Company Name */}
+            <div>
+              <label className="text-xs font-medium text-gray-600 block mb-1">Company Name <span className="text-gray-400">(optional)</span></label>
+              <input
+                type="text"
+                value={newUser.companyName}
+                onChange={e => setNewUser(u => ({ ...u, companyName: e.target.value }))}
+                placeholder="e.g. Acme Technologies Ltd"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            {/* Role */}
+            <div>
+              <label className="text-xs font-medium text-gray-600 block mb-1">Role</label>
+              <div className="flex gap-2">
+                {(['user', 'admin'] as const).map(r => (
+                  <button key={r} onClick={() => setNewUser(u => ({ ...u, role: r }))}
+                    className={`flex-1 py-2 text-sm font-semibold rounded-lg border-2 capitalize transition ${newUser.role === r ? (r === 'admin' ? 'border-red-500 bg-red-50 text-red-700' : 'border-blue-500 bg-blue-50 text-blue-700') : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+              {newUser.role === 'admin' && (
+                <p className="text-xs text-red-500 mt-1">⚠ Admin users have full access to this admin panel.</p>
+              )}
+            </div>
+
+            {/* Subscription */}
+            <div>
+              <label className="text-xs font-medium text-gray-600 block mb-1">Activate Subscription</label>
+              <select
+                value={newUser.plan}
+                onChange={e => setNewUser(u => ({ ...u, plan: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="none">No subscription</option>
+                <option value="monthly">Monthly</option>
+                <option value="annual">Annual</option>
+              </select>
+              {newUser.plan !== 'none' && (
+                <div className="mt-2 flex items-center gap-2">
+                  <label className="text-xs text-gray-500 whitespace-nowrap">Duration (months):</label>
+                  <input
+                    type="number"
+                    min={1} max={24}
+                    value={newUser.months}
+                    onChange={e => setNewUser(u => ({ ...u, months: Number(e.target.value) }))}
+                    className="w-20 px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            {createMsg && (
+              <p className={`text-xs font-medium ${createMsg.startsWith('✓') ? 'text-green-600' : 'text-red-500'}`}>{createMsg}</p>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                onClick={() => setShowCreateUser(false)}
+                className="flex-1 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 rounded-xl hover:bg-gray-200 transition"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={createUser}
+                disabled={createLoading}
+                className="flex-1 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition"
+              >
+                {createLoading ? 'Creating…' : 'Create User'}
+              </button>
             </div>
           </div>
         </div>

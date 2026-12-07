@@ -54,11 +54,39 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Missing analysis' }, { status: 400 });
     }
 
-    const { data: profile } = await client
-      .from('profiles')
-      .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url')
-      .eq('id', user.id)
-      .single();
+    let profile: any;
+    try {
+      const { data, error: profileErr } = await client
+        .from('profiles')
+        .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,proposal_length,proposal_header_text,proposal_footer_text,proposal_header_image_url')
+        .eq('id', user.id)
+        .single();
+      profile = data;
+      // Fallback: if the new proposal design columns don't exist yet, retry without them
+      if (!profile && profileErr && /column|42703|schema/i.test(profileErr.message || '')) {
+        const { data: basic } = await client
+          .from('profiles')
+          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url')
+          .eq('id', user.id)
+          .single();
+        profile = basic || null;
+      }
+    } catch (e: any) {
+      // Column(s) missing — fall back to the base profile columns
+      try {
+        const { data: basic } = await client
+          .from('profiles')
+          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url')
+          .eq('id', user.id)
+          .single();
+        profile = basic || null;
+      } catch { profile = null; }
+    }
+
+    const proposalLength: '1' | '10' | '20' | undefined =
+      profile?.proposal_length === '1' || profile?.proposal_length === '10' || profile?.proposal_length === '20'
+        ? profile.proposal_length
+        : undefined;
 
     const { data: notif } = await client
       .from('notification_preferences')
@@ -95,7 +123,7 @@ export async function POST(request: NextRequest) {
       ? `Expertise areas: ${notif.categories.join(', ')}`
       : 'General requirements as per tender analysis above';
 
-    const proposalContent = await generateProposal(tenderDetails, requirements, companyInfo);
+    const proposalContent = await generateProposal(tenderDetails, requirements, companyInfo, proposalLength);
 
     // Detect items in the tender that aren't in the user's pricing catalogue
     const missingItems = await extractMissingItems(
@@ -131,6 +159,9 @@ export async function POST(request: NextRequest) {
         companyEmail: profile?.company_email,
         companyWebsite: profile?.company_website,
         refNumber,
+        headerImageUrl: profile?.proposal_header_image_url,
+        headerText: profile?.proposal_header_text,
+        footerText: profile?.proposal_footer_text,
       },
     });
   } catch (error) {

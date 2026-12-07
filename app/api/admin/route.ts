@@ -329,6 +329,78 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true });
   }
 
+  // ── Create user ───────────────────────────────────────────────────────────
+  if (action === 'create-user') {
+    const { email, password, companyName, role: newRole, plan, months } = body as {
+      email: string;
+      password: string;
+      companyName?: string;
+      role?: string;
+      plan?: string;
+      months?: number;
+    };
+
+    if (!email?.trim() || !password?.trim()) {
+      return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
+    }
+    if (password.length < 6) {
+      return NextResponse.json({ error: 'Password must be at least 6 characters.' }, { status: 400 });
+    }
+
+    // Create the auth user via the Admin API (bypasses email confirmation)
+    const { data: created, error: createErr } = await db.auth.admin.createUser({
+      email: email.trim().toLowerCase(),
+      password,
+      email_confirm: true,  // mark as already confirmed so they can log in immediately
+    });
+
+    if (createErr || !created?.user) {
+      return NextResponse.json({ error: createErr?.message || 'Failed to create user.' }, { status: 500 });
+    }
+
+    const uid = created.user.id;
+
+    // Build the profile update payload
+    const profileUpdates: Record<string, any> = {};
+    if (companyName?.trim()) profileUpdates.company_name = companyName.trim();
+    if (newRole === 'admin')  profileUpdates.role = 'admin';
+
+    // Optionally activate a subscription straight away
+    if (plan === 'monthly' || plan === 'annual') {
+      const m = typeof months === 'number' && months >= 1 && months <= 24 ? months : (plan === 'annual' ? 12 : 1);
+      const end = new Date();
+      end.setMonth(end.getMonth() + m);
+      profileUpdates.subscription_status = 'active';
+      profileUpdates.subscription_plan   = plan;
+      profileUpdates.subscription_end    = end.toISOString().split('T')[0];
+
+      // Audit subscription record
+      await db.from('subscriptions').insert({
+        user_id:      uid,
+        plan,
+        amount:       0,
+        currency:     'RWF',
+        status:       'paid',
+        period_start: new Date().toISOString().split('T')[0],
+        period_end:   profileUpdates.subscription_end,
+      });
+    }
+
+    // The trigger already inserted the profile row — just update the extra fields
+    if (Object.keys(profileUpdates).length > 0) {
+      await db.from('profiles').update(profileUpdates).eq('id', uid);
+    }
+
+    // Return the new user row in the same shape as the users list
+    const { data: profile } = await db
+      .from('profiles')
+      .select('id, email, company_name, role, subscription_status, subscription_plan, subscription_end, created_at')
+      .eq('id', uid)
+      .single();
+
+    return NextResponse.json({ success: true, user: { ...(profile ?? {}), proposal_count: 0 } });
+  }
+
   // ── Delete user ───────────────────────────────────────────────────────────
   if (action === 'delete-user') {
     const { userId } = body;
