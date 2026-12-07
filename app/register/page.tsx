@@ -131,6 +131,23 @@ function RegisterForm() {
     if (reason === 'subscription') return 'payment';
     return 'details';
   });
+
+  // If user arrives with reason=subscription but already has an active plan
+  // (e.g. free trial), redirect them straight to the dashboard
+  useEffect(() => {
+    if (reason !== 'subscription') return;
+    supabase.auth.getUser().then(async ({ data }) => {
+      if (!data.user) return;
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('subscription_status')
+        .eq('id', data.user.id)
+        .single();
+      if (profile?.subscription_status === 'active') {
+        router.replace('/dashboard');
+      }
+    });
+  }, []);
   const [plan, setPlan] = useState<'monthly' | 'annual'>(
     params.get('plan') === 'annual' ? 'annual' : 'monthly'
   );
@@ -451,8 +468,8 @@ function RegisterForm() {
           </div>
 
           {reason === 'subscription' && (
-            <p className="text-sm text-red-500 font-medium text-center">
-              You need an active subscription to access the platform.
+            <p className="text-sm text-amber-600 font-medium text-center">
+              Your trial or subscription has ended. Choose a plan to continue.
             </p>
           )}
           {error && <p className="text-sm text-red-500 text-center">{error}</p>}

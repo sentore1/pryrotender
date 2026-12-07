@@ -76,9 +76,14 @@ function AuthForm() {
     const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
     if (err) { showToast(err.message, 'error'); setLoading(false); return; }
     document.cookie = `sb-access-token=${data.session?.access_token}; path=/; max-age=604800`;
-    if (plan) { router.push(`/register?reason=subscription&plan=${plan}`); return; }
-    const { data: profile } = await supabase.from('profiles').select('role').eq('id', data.user!.id).single();
-    router.push(profile?.role === 'admin' ? '/admin' : '/dashboard');
+    // Fetch profile to check role AND current subscription status
+    const { data: profile } = await supabase.from('profiles').select('role,subscription_status').eq('id', data.user!.id).single();
+    if (profile?.role === 'admin') { router.push('/admin'); return; }
+    // Only send to subscription flow if they don't already have an active plan
+    if (plan && profile?.subscription_status !== 'active') {
+      router.push(`/register?reason=subscription&plan=${plan}`); return;
+    }
+    router.push('/dashboard');
   };
 
   const handleRegister = async (e: React.FormEvent) => {
