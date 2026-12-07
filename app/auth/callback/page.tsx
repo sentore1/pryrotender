@@ -71,9 +71,9 @@ async function ensureProfile(session: any) {
     .single();
 
   if (!existing) {
-    // Brand-new user — create profile with a 7-day free trial
+    // Brand-new user — create profile with a 30-day free trial
     const trialEnd = new Date();
-    trialEnd.setDate(trialEnd.getDate() + 7);
+    trialEnd.setDate(trialEnd.getDate() + 30);
 
     await supabase.from('profiles').insert({
       id: session.user.id,

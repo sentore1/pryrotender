@@ -30,20 +30,28 @@ export async function POST(req: NextRequest) {
   for (const user of users) {
     await sendEmail({
       to: user.email,
-      subject: `Your PryroTender subscription expires in 3 days`,
+      subject: user.subscription_plan === 'trial'
+        ? `Your PryroTender free trial expires in 3 days`
+        : `Your PryroTender subscription expires in 3 days`,
       html: `
         <div style="font-family:sans-serif;max-width:600px;margin:0 auto">
           <div style="background:#2563eb;padding:20px;border-radius:8px 8px 0 0">
-            <h2 style="color:white;margin:0">Subscription Expiring Soon</h2>
+            <h2 style="color:white;margin:0">${user.subscription_plan === 'trial' ? 'Free Trial Expiring Soon' : 'Subscription Expiring Soon'}</h2>
           </div>
           <div style="padding:20px;background:#f9fafb">
             <p>Hi ${user.company_name || 'there'},</p>
-            <p>Your <strong>${user.subscription_plan || 'monthly'}</strong> subscription expires on <strong>${user.subscription_end}</strong> — that's in 3 days.</p>
-            <p>Renew now to keep access to all tenders and AI proposal generation.</p>
+            <p>${user.subscription_plan === 'trial'
+              ? `Your <strong>30-day free trial</strong> expires on <strong>${user.subscription_end}</strong> — that's in 3 days.`
+              : `Your <strong>${user.subscription_plan || 'monthly'}</strong> subscription expires on <strong>${user.subscription_end}</strong> — that's in 3 days.`
+            }</p>
+            <p>${user.subscription_plan === 'trial'
+              ? 'Subscribe now to keep full access to all tenders, AI proposal generation, and document downloads.'
+              : 'Renew now to keep access to all tenders and AI proposal generation.'
+            }</p>
             <p style="margin-top:24px">
               <a href="${process.env.NEXT_PUBLIC_APP_URL}/register?reason=subscription"
                 style="background:#2563eb;color:white;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold">
-                Renew Subscription
+                ${user.subscription_plan === 'trial' ? 'Subscribe Now' : 'Renew Subscription'}
               </a>
             </p>
             <p style="color:#999;font-size:12px;margin-top:24px">

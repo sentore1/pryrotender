@@ -283,7 +283,9 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                   {profile.company_name || 'My Company'}
                 </p>
                 <p className="text-[11px] text-[#475569] truncate mt-0.5">
-                  {profile.subscription_status === 'active' ? 'Pro' : 'Free'} · Kigali, RW
+                  {profile.subscription_status === 'active'
+                    ? (profile.subscription_plan === 'trial' ? 'Trial' : 'Pro')
+                    : 'Free'} · Kigali, RW
                 </p>
               </div>
             </div>
@@ -348,15 +350,50 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           {/* Right content column */}
           <div className="flex flex-col gap-3 lg:h-full lg:overflow-hidden min-w-0">
             {/* Subscription Banner */}
-            {profile && profile.role !== 'admin' && profile.subscription_status !== 'active' && (
-              <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-2xl shrink-0">
-                <p className="text-xs text-amber-800 font-medium">Your subscription is inactive. Upgrade to access all tenders.</p>
-                <Link href="/register?plan=monthly"
-                  className="text-xs font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] px-3 py-1.5 rounded-2xl shrink-0 transition-colors">
-                  Subscribe Now
-                </Link>
-              </div>
-            )}
+            {profile && profile.role !== 'admin' && (() => {
+              const isActive = profile.subscription_status === 'active';
+              const isTrial  = isActive && profile.subscription_plan === 'trial';
+              const daysLeft = isTrial && profile.subscription_end
+                ? Math.max(0, Math.ceil((new Date(profile.subscription_end).getTime() - Date.now()) / 86400000))
+                : null;
+              const trialExpired = !isActive && profile.subscription_plan === 'trial';
+
+              if (isTrial) return (
+                <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-2xl shrink-0">
+                  <p className="text-xs text-blue-800 font-medium">
+                    🎉 Free Trial — <strong>{daysLeft} day{daysLeft === 1 ? '' : 's'}</strong> remaining. Upgrade anytime to keep access.
+                  </p>
+                  <Link href="/register?plan=monthly"
+                    className="text-xs font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] px-3 py-1.5 rounded-2xl shrink-0 transition-colors">
+                    Upgrade
+                  </Link>
+                </div>
+              );
+
+              if (trialExpired) return (
+                <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-red-50 border border-red-200 rounded-2xl shrink-0">
+                  <p className="text-xs text-red-800 font-medium">
+                    Your free trial has ended. Subscribe to continue accessing all tenders and AI proposals.
+                  </p>
+                  <Link href="/register?plan=monthly"
+                    className="text-xs font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] px-3 py-1.5 rounded-2xl shrink-0 transition-colors">
+                    Subscribe Now
+                  </Link>
+                </div>
+              );
+
+              if (!isActive) return (
+                <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-2xl shrink-0">
+                  <p className="text-xs text-amber-800 font-medium">Your subscription is inactive. Upgrade to access all tenders.</p>
+                  <Link href="/register?plan=monthly"
+                    className="text-xs font-semibold text-white bg-[#0066FF] hover:bg-[#0052CC] px-3 py-1.5 rounded-2xl shrink-0 transition-colors">
+                    Subscribe Now
+                  </Link>
+                </div>
+              );
+
+              return null;
+            })()}
             {children}
           </div>
         </div>

@@ -51,8 +51,8 @@ export async function POST(req: NextRequest) {
             </div>
             <div style="padding:24px;background:#f9fafb;border-radius:0 0 8px 8px">
               <p style="color:#111;font-size:15px">Hi ${user.company_name || 'there'},</p>
-              <p style="color:#444">Your <strong>${user.subscription_plan || 'monthly'}</strong> subscription expired on <strong>${user.subscription_end}</strong>.</p>
-              <p style="color:#444">Your account is now inactive. Renew now to restore access to all tenders and AI proposal generation.</p>
+              <p style="color:#444">Your <strong>${user.subscription_plan === 'trial' ? 'Free Trial' : (user.subscription_plan || 'monthly')}</strong> subscription expired on <strong>${user.subscription_end}</strong>.</p>
+              <p style="color:#444">${user.subscription_plan === 'trial' ? 'Your 30-day free trial has ended.' : 'Your account is now inactive.'} Renew now to restore access to all tenders and AI proposal generation.</p>
               <p style="margin-top:28px">
                 <a href="${renewUrl}"
                   style="background:#2563eb;color:white;padding:13px 28px;border-radius:7px;text-decoration:none;font-weight:bold;font-size:14px">

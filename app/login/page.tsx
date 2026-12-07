@@ -35,9 +35,9 @@ function AuthForm() {
         // Ensure profile exists (first Google sign-in)
         const { data: existing } = await supabase.from('profiles').select('id,role').eq('id', session.user.id).single();
         if (!existing) {
-          // Brand-new user — create profile with a 7-day free trial
+          // Brand-new user — create profile with a 30-day free trial
           const trialEnd = new Date();
-          trialEnd.setDate(trialEnd.getDate() + 7);
+          trialEnd.setDate(trialEnd.getDate() + 30);
           await supabase.from('profiles').insert({
             id: session.user.id,
             email: session.user.email,
@@ -97,9 +97,9 @@ function AuthForm() {
     if (data.user) {
       await supabase.from('profiles').upsert({ id: data.user.id, email, company_name: company });
       if (data.session?.access_token) {
-        // Auto-confirmed — activate 7-day free trial
+        // Auto-confirmed — activate 30-day free trial
         const trialEnd = new Date();
-        trialEnd.setDate(trialEnd.getDate() + 7);
+        trialEnd.setDate(trialEnd.getDate() + 30);
         await supabase.from('profiles').update({
           subscription_status: 'active',
           subscription_plan: 'trial',
