@@ -232,9 +232,9 @@ function RegisterForm() {
     e.preventDefault();
     setLoading(true); setError('');
 
-    // Build the URL Supabase will redirect to after email confirmation.
-    // Carries plan + currency so the payment step is pre-filled when the user returns.
-    const confirmRedirect = `${window.location.origin}/register?step=payment&plan=${plan}&currency=${currency}`;
+    // After email confirmation, redirect to auth/callback which will
+    // create the profile with a free trial and send them to /dashboard
+    const confirmRedirect = `${window.location.origin}/auth/callback?next=/dashboard`;
 
     const { data, error: err } = await supabase.auth.signUp({
       email,
@@ -245,17 +245,28 @@ function RegisterForm() {
     if (err) { setError(err.message); setLoading(false); return; }
 
     if (data.user) {
-      await supabase.from('profiles').upsert({ id: data.user.id, email, company_name: company });
       setUserId(data.user.id);
-      if (data.session?.access_token) {
-        document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=3600`;
-      }
 
-      // If Supabase returns a session immediately (email confirmation disabled),
-      // go straight to payment. Otherwise show the verify-email holding screen.
-      if (data.session) {
-        setStep('payment');
+      if (data.session?.access_token) {
+        // Auto-confirmed (email confirmation disabled) — activate 30-day free trial now
+        document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=604800`;
+
+        const trialEnd = new Date();
+        trialEnd.setDate(trialEnd.getDate() + 30);
+        await supabase.from('profiles').upsert({
+          id: data.user.id,
+          email,
+          company_name: company,
+          subscription_status: 'active',
+          subscription_plan: 'trial',
+          subscription_end: trialEnd.toISOString().split('T')[0],
+          role: 'user',
+        });
+
+        router.push('/dashboard');
       } else {
+        // Email confirmation required — save company name and show holding screen
+        await supabase.from('profiles').upsert({ id: data.user.id, email, company_name: company });
         setStep('verify-email');
       }
     }
@@ -349,22 +360,14 @@ function RegisterForm() {
               <h1 className="text-lg font-bold text-gray-900">Check your email</h1>
               <p className="text-sm text-gray-500 mt-2">
                 We sent a confirmation link to <strong className="text-gray-800">{email}</strong>.
-                Click it to verify your account — you&apos;ll be brought straight to the payment step.
+                Click it to verify your account — you&apos;ll be taken straight to your dashboard with your 30-day free trial activated.
               </p>
             </div>
 
-            {/* Selected plan reminder */}
-            <div className="bg-gray-50 rounded-xl px-4 py-3 border border-gray-100">
-              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">Your selected plan</p>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-gray-900 capitalize">{plan} plan</p>
-                  <p className="text-xs text-gray-500">{planPrices[currency][plan === 'monthly' ? 'monthly' : 'annual']} {planPrices[currency][plan === 'monthly' ? 'monthlySub' : 'annualSub']}</p>
-                </div>
-                <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${plan === 'annual' ? 'bg-gray-900 text-white' : 'bg-gray-900 text-white'}`}>
-                  {plan}
-                </span>
-              </div>
+            {/* Free trial notice */}
+            <div className="bg-blue-50 rounded-xl px-4 py-3 border border-blue-100">
+              <p className="text-[10px] font-semibold text-blue-500 uppercase tracking-wide mb-1">What happens next</p>
+              <p className="text-sm text-blue-900">Your <strong>30-day free trial</strong> starts the moment you confirm your email. No payment needed.</p>
             </div>
 
             <p className="text-xs text-gray-400">
@@ -586,24 +589,7 @@ function RegisterForm() {
           <div className="mb-2">
             <Link href="/"><Image src="/logo.png" alt="PryroTender" width={70} height={22} className="object-contain" /></Link>
             <h1 className="text-lg font-bold text-gray-900 mt-3">Create your account</h1>
-            <p className="text-xs text-gray-500 mt-0.5">Start finding and winning tenders today</p>
-          </div>
-
-          {/* Selected plan reminder */}
-          <div className="flex items-center justify-between py-1">
-            <div>
-              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Selected plan</p>
-              <p className="text-xl font-bold text-gray-900 capitalize">
-                {plan} · {planPrices[currency][plan === 'monthly' ? 'monthly' : 'annual']}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStep('payment')}
-              className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 underline"
-            >
-              Change
-            </button>
+            <p className="text-xs text-gray-500 mt-0.5">Start your 30-day free trial — no payment required</p>
           </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div>
@@ -626,7 +612,7 @@ function RegisterForm() {
           </div>
           <button type="submit" disabled={loading}
             className="w-full py-2.5 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition text-sm">
-            {loading ? 'Creating account...' : 'Create Account'}
+            {loading ? 'Creating account...' : 'Start Free Trial'}
           </button>
         </form>
         <p className="text-center text-sm text-gray-500 mt-4">
