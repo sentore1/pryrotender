@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     try {
       const { data, error: profileErr } = await client
         .from('profiles')
-        .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,proposal_length,proposal_header_text,proposal_footer_text,proposal_header_image_url')
+        .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,proposal_length,proposal_header_text,proposal_footer_text,proposal_header_image_url,proposal_header_template,proposal_header_accent_color')
         .eq('id', user.id)
         .single();
       profile = data;

@@ -254,6 +254,120 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
   return children;
 }
 
+// ── PDF export for the analyse page ─────────────────────────────────────────
+function analyseMdToHtml(content: string): string {
+  const lines = content.split('\n');
+  let html = '';
+  let inTable = false;
+  let tableHtml = '';
+  const flush = () => { if (inTable) { html += `<table>${tableHtml}</table>`; tableHtml = ''; inTable = false; } };
+  const ri = (t: string) => t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*/g, '');
+  for (const line of lines) {
+    const tr = line.trim();
+    if (tr.startsWith('|') && tr.endsWith('|')) {
+      if (/^\|[\s:|-]+\|$/.test(tr)) continue;
+      inTable = true;
+      const cells = tr.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+      const tag = tableHtml === '' ? 'th' : 'td';
+      tableHtml += `<tr>${cells.map(c => `<${tag}>${ri(c)}</${tag}>`).join('')}</tr>`;
+      continue;
+    }
+    flush();
+    if (tr.startsWith('## ')) { html += `<h2>${ri(tr.slice(3))}</h2>`; continue; }
+    if (tr.startsWith('### ')) { html += `<h3>${ri(tr.slice(4))}</h3>`; continue; }
+    if (/^[-*]{3,}$/.test(tr)) continue;
+    const bm = line.match(/^[*-]\s+(.+)/);
+    if (bm) { html += `<li>${ri(bm[1])}</li>`; continue; }
+    if (tr === '') { html += '<br/>'; continue; }
+    html += `<p>${ri(line)}</p>`;
+  }
+  flush();
+  return html;
+}
+
+function downloadProposalPdf(
+  content: string,
+  filename: string,
+  logoUrl?: string,
+  signatureUrl?: string,
+  companyName?: string,
+  companyAddress?: string,
+  companyPhone?: string,
+  companyEmail?: string,
+  companyWebsite?: string,
+  refNumber?: string,
+  headerImageUrl?: string,
+  headerText?: string,
+  footerText?: string,
+  headerTemplate?: string,
+  headerAccentColor?: string,
+) {
+  const dateStr = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const bodyHtml = analyseMdToHtml(content);
+  const color = headerAccentColor || '#1e40af';
+  const isBanner = ['blue-banner','green-banner','red-banner','dark-banner'].includes(headerTemplate || '');
+  const infoLines = [companyAddress, [companyPhone, companyEmail].filter(Boolean).join('  |  '), companyWebsite, refNumber ? `Ref: ${refNumber}` : '', `Date: ${dateStr}`].filter(Boolean);
+
+  let headerHtml = '';
+  if (isBanner) {
+    headerHtml = `<div style="display:flex;align-items:center;gap:14px;padding:12px 16px;margin-bottom:14px;background:${color}">
+      ${logoUrl ? `<img src="${logoUrl}" style="max-height:55px;object-fit:contain;filter:brightness(10)" />` : ''}
+      <div>${companyName ? `<div style="font-size:13pt;font-weight:bold;color:#fff">${companyName}</div>` : ''}${infoLines.map(l => `<div style="font-size:9pt;color:rgba(255,255,255,0.75)">${l}</div>`).join('')}</div>
+    </div>${headerText ? `<div style="font-size:10pt;font-weight:bold;text-align:center;color:${color};border-bottom:2px solid ${color};padding:5px 0 6px;margin-bottom:12px">${headerText}</div>` : ''}`;
+  } else if (headerTemplate === 'minimal-line') {
+    headerHtml = `<div style="margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
+        ${logoUrl ? `<img src="${logoUrl}" style="max-height:50px;object-fit:contain" />` : ''}
+        <div>${companyName ? `<div style="font-size:12pt;font-weight:bold">${companyName}</div>` : ''}${infoLines.map(l => `<div style="font-size:9pt;color:#555">${l}</div>`).join('')}</div>
+      </div>
+      <div style="height:3px;border-radius:2px;background:${color};margin-bottom:6px"></div>
+      ${headerText ? `<div style="font-size:10pt;font-weight:bold;text-align:center;color:${color};padding:3px 0 10px">${headerText}</div>` : ''}
+    </div>`;
+  } else {
+    headerHtml = `${headerImageUrl ? `<img src="${headerImageUrl}" style="width:100%;max-height:130px;object-fit:contain;margin-bottom:12px;display:block" />` : ''}
+    ${logoUrl ? `<img src="${logoUrl}" style="max-width:180px;max-height:70px;object-fit:contain;margin-bottom:10px;display:block" />` : ''}
+    ${companyName ? `<div style="font-size:10pt;font-weight:bold;margin-bottom:2px">${companyName}</div>` : ''}
+    ${infoLines.map(l => `<div style="font-size:10pt;margin-bottom:2px">${l}</div>`).join('')}
+    ${headerText ? `<div style="font-size:11pt;font-weight:bold;text-align:center;margin:10px 0;padding-bottom:6px;border-bottom:1px solid #999">${headerText}</div>` : ''}`;
+  }
+
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>${filename}</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Times New Roman',Times,serif;font-size:11pt;color:#000;padding:30mm 20mm}
+  h2{font-size:13pt;font-weight:bold;margin:18px 0 8px}
+  h3{font-size:12pt;font-weight:bold;margin:12px 0 6px}
+  p{font-size:11pt;margin:5px 0;line-height:1.5}
+  li{font-size:11pt;margin:3px 0 3px 18px;line-height:1.5}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:10pt}
+  th{background:#d9d9d9;font-weight:bold;border:1px solid #000;padding:5px 7px;text-align:left}
+  td{border:1px solid #000;padding:5px 7px}
+  @media print{body{padding:15mm 15mm}}
+</style></head><body>
+${headerHtml}
+<div style="height:16px"></div>
+${bodyHtml}
+<div style="margin-top:40px">
+  ${companyName ? `<div style="font-weight:bold;font-size:11pt">${companyName}</div>` : ''}
+  <div style="font-size:10pt;color:#444;margin:2px 0 8px">Authorized Signatory</div>
+  ${signatureUrl ? `<img src="${signatureUrl}" style="max-width:180px;max-height:90px;object-fit:contain;margin-top:6px;display:block" />` : ''}
+  ${footerText ? `<div style="margin-top:24px;padding-top:8px;border-top:1px solid #999;font-size:9pt;font-style:italic;color:#555;text-align:center">${footerText.replace(/\n/g, '<br/>')}</div>` : ''}
+</div>
+</body></html>`;
+
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow!.document;
+  doc.open(); doc.write(html); doc.close();
+  const imgs = Array.from(doc.querySelectorAll('img'));
+  Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; }))).then(() => {
+    iframe.contentWindow!.focus();
+    iframe.contentWindow!.print();
+    setTimeout(() => document.body.removeChild(iframe), 2000);
+  });
+}
+
 async function downloadProposalDocx(
   content: string,
   filename: string,
@@ -827,6 +941,11 @@ export default function AnalyseTenderPage() {
                   onClick={() => downloadProposalDocx(proposal.content, `proposal_${tenderFilename}.docx`, proposal.logoUrl, proposal.signatureUrl, proposal.companyName, proposal.companyAddress, proposal.companyPhone, proposal.companyEmail, proposal.companyWebsite, proposal.refNumber, proposal.headerImageUrl, proposal.headerText, proposal.footerText, proposal.headerTemplate, proposal.headerAccentColor)}
                   className="text-xs bg-blue-600 text-white hover:bg-blue-700 px-3 py-1.5 rounded-lg font-semibold">
                   ↓ Download DOCX
+                </button>
+                <button
+                  onClick={() => downloadProposalPdf(proposal.content, `proposal_${tenderFilename}`, proposal.logoUrl, proposal.signatureUrl, proposal.companyName, proposal.companyAddress, proposal.companyPhone, proposal.companyEmail, proposal.companyWebsite, proposal.refNumber, proposal.headerImageUrl, proposal.headerText, proposal.footerText, proposal.headerTemplate, proposal.headerAccentColor)}
+                  className="text-xs bg-red-600 text-white hover:bg-red-700 px-3 py-1.5 rounded-lg font-semibold">
+                  ↓ PDF
                 </button>
               </div>
             </div>
