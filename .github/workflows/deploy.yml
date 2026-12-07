@@ -1,0 +1,24 @@
+name: Deploy to Contabo
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: 84.247.178.165
+          username: root
+          password: ${{ secrets.SERVER_PASSWORD }}
+          script: |
+            cd /home/tender.pryro.com/app
+            git pull origin main
+            rm -f .next/lock
+            npm run build
+            pm2 restart tender
+            echo "Deployed $(git log --oneline -1)"
