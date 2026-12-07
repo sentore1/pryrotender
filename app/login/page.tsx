@@ -35,11 +35,16 @@ function AuthForm() {
         // Ensure profile exists (first Google sign-in)
         const { data: existing } = await supabase.from('profiles').select('id,role').eq('id', session.user.id).single();
         if (!existing) {
+          // Brand-new user — create profile with a 7-day free trial
+          const trialEnd = new Date();
+          trialEnd.setDate(trialEnd.getDate() + 7);
           await supabase.from('profiles').insert({
             id: session.user.id,
             email: session.user.email,
             company_name: session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'My Company',
-            subscription_status: 'inactive',
+            subscription_status: 'active',
+            subscription_plan: 'trial',
+            subscription_end: trialEnd.toISOString().split('T')[0],
             role: 'user',
           });
           router.replace('/dashboard');
@@ -92,6 +97,14 @@ function AuthForm() {
     if (data.user) {
       await supabase.from('profiles').upsert({ id: data.user.id, email, company_name: company });
       if (data.session?.access_token) {
+        // Auto-confirmed — activate 7-day free trial
+        const trialEnd = new Date();
+        trialEnd.setDate(trialEnd.getDate() + 7);
+        await supabase.from('profiles').update({
+          subscription_status: 'active',
+          subscription_plan: 'trial',
+          subscription_end: trialEnd.toISOString().split('T')[0],
+        }).eq('id', data.user.id);
         document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=3600`;
         router.push(`/register?step=payment&plan=${plan || 'monthly'}`);
       } else {

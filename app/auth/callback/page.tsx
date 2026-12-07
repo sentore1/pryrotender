@@ -15,13 +15,15 @@ export default function AuthCallbackPage() {
   useEffect(() => {
     const handle = async () => {
       try {
+        const params = new URLSearchParams(window.location.search);
+        const next = params.get('next') || '/dashboard';
+
         // getSession() will automatically exchange the code in the URL
-        // using the stored code verifier
+        // using the stored PKCE code verifier
         const { data: { session }, error } = await supabase.auth.getSession();
 
         if (error || !session) {
           // Try exchanging manually from the URL code param
-          const params = new URLSearchParams(window.location.search);
           const code = params.get('code');
           if (code) {
             const { data, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
@@ -32,7 +34,7 @@ export default function AuthCallbackPage() {
             }
             document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=604800`;
             await ensureProfile(data.session);
-            router.replace('/dashboard');
+            router.replace(next);
             return;
           }
           router.replace('/login?error=auth_failed');
@@ -41,7 +43,6 @@ export default function AuthCallbackPage() {
 
         document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=604800`;
         await ensureProfile(session);
-        const next = new URLSearchParams(window.location.search).get('next') || '/dashboard';
         router.replace(next);
       } catch (err) {
         console.error('Auth callback error:', err);
@@ -65,11 +66,15 @@ export default function AuthCallbackPage() {
 async function ensureProfile(session: any) {
   const { data: existing } = await supabase
     .from('profiles')
-    .select('id')
+    .select('id, subscription_status')
     .eq('id', session.user.id)
     .single();
 
   if (!existing) {
+    // Brand-new user — create profile with a 7-day free trial
+    const trialEnd = new Date();
+    trialEnd.setDate(trialEnd.getDate() + 7);
+
     await supabase.from('profiles').insert({
       id: session.user.id,
       email: session.user.email,
@@ -77,8 +82,11 @@ async function ensureProfile(session: any) {
         session.user.user_metadata?.full_name ||
         session.user.email?.split('@')[0] ||
         'My Company',
-      subscription_status: 'inactive',
+      subscription_status: 'active',
+      subscription_plan: 'trial',
+      subscription_end: trialEnd.toISOString().split('T')[0],
       role: 'user',
     });
   }
+  // Existing user — leave their subscription as-is
 }

@@ -46,7 +46,7 @@ export default async function LandingPage() {
             <div className="hidden md:flex items-center gap-1 bg-gray-100 rounded-[4px] px-1 py-1">
               <NavProposalCounter />
               <Link
-                href="/register"
+                href="/login"
                 className="text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 px-3.5 py-1.5 rounded-[4px] transition shadow-sm"
               >
                 Get Started
@@ -73,7 +73,7 @@ export default async function LandingPage() {
         <div className="flex items-center justify-center mb-12 md:mb-16">
           <div className="flex bg-gray-100 p-1 gap-1 rounded-[5px]">
             <Link
-              href="/register"
+              href="/login"
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-[5px] shadow-sm transition"
             >
               <Rocket className="w-3.5 h-3.5" /> Start for Free
