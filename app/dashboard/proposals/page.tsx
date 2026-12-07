@@ -96,53 +96,132 @@ function buildTable(tableLines: string[]): Table {
   return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows });
 }
 
-async function downloadDocx(content: string, filename: string) {
-  const { data: { user } } = await supabase.auth.getUser();
-  let logoUrl = '', sigUrl = '', companyName = '', companyAddress = '',
-      companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '',
-      headerImageUrl = '', headerText = '', footerText = '';
+// ─── Shared template header builder ─────────────────────────────────────────
+/** Hex string like '#1e40af' → 'ffffff' (6-char uppercase, no hash) for DOCX */
+function hexToDocx(hex: string): string {
+  return hex.replace('#', '').toUpperCase().padEnd(6, '0').slice(0, 6);
+}
 
-  if (user) {
-    let p: any = null;
-    {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text')
-        .eq('id', user.id)
-        .single();
-      if (data) p = data;
-      else if (error && /column/i.test(error.message || '')) {
-        // New design columns not added to the DB yet — fall back to base columns
-        const { data: basic } = await supabase
-          .from('profiles')
-          .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix')
-          .eq('id', user.id)
-          .single();
-        p = basic || null;
+type HeaderProfile = {
+  logoUrl: string; companyName: string; companyAddress: string;
+  companyPhone: string; companyEmail: string; companyWebsite: string;
+  refNumber: string; headerTemplate: string; headerAccentColor: string;
+  headerImageUrl: string; headerText: string;
+};
+
+async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]> {
+  const children: (Paragraph | Table)[] = [];
+  const tpl = hp.headerTemplate || 'none';
+  const accent = hexToDocx(hp.headerAccentColor || '#1e40af');
+
+  // ── Banner templates ───────────────────────────────────────────────────────
+  if (['blue-banner', 'green-banner', 'red-banner', 'dark-banner'].includes(tpl)) {
+    // Coloured banner row: logo + company name + address in white
+    const bannerCells: TableCell[] = [];
+
+    // Left cell: logo if available
+    if (hp.logoUrl) {
+      const buf = await urlToBuffer(hp.logoUrl);
+      if (buf) {
+        const imgType = detectImageType(buf);
+        const nat = await getImageDimensions(buf);
+        const { width, height } = nat ? scaleToFit(nat.width, nat.height, 100, 55) : { width: 80, height: 45 };
+        bannerCells.push(new TableCell({
+          width: { size: 20, type: WidthType.PERCENTAGE },
+          shading: { type: ShadingType.CLEAR, color: 'auto', fill: accent },
+          borders: { top: { style: BorderStyle.NONE, size: 0, color: 'auto' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'auto' }, left: { style: BorderStyle.NONE, size: 0, color: 'auto' }, right: { style: BorderStyle.NONE, size: 0, color: 'auto' } },
+          children: [new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: 60, after: 60 } })],
+        }));
       }
     }
-    if (p) {
-      logoUrl       = p.logo_url        || '';
-      sigUrl        = p.signature_url   || '';
-      companyName   = p.company_name    || '';
-      companyAddress= p.company_address || '';
-      companyPhone  = p.company_phone   || '';
-      companyEmail  = p.company_email   || '';
-      companyWebsite= p.company_website || '';
-      headerImageUrl = p.proposal_header_image_url || '';
-      headerText     = p.proposal_header_text      || '';
-      footerText     = p.proposal_footer_text      || '';
-      refNumber     = p.company_ref_prefix
-        ? `${p.company_ref_prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`
-        : '';
+
+    // Right cell: company name + address in white
+    const infoLines = [
+      hp.companyName,
+      hp.companyAddress,
+      [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '),
+      hp.companyWebsite,
+      hp.refNumber ? `Ref: ${hp.refNumber}` : '',
+      `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+    ].filter(Boolean);
+
+    bannerCells.push(new TableCell({
+      width: { size: bannerCells.length ? 80 : 100, type: WidthType.PERCENTAGE },
+      shading: { type: ShadingType.CLEAR, color: 'auto', fill: accent },
+      borders: { top: { style: BorderStyle.NONE, size: 0, color: 'auto' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'auto' }, left: { style: BorderStyle.NONE, size: 0, color: 'auto' }, right: { style: BorderStyle.NONE, size: 0, color: 'auto' } },
+      children: infoLines.map((line, idx) => new Paragraph({
+        children: [new TextRun({ text: line, size: idx === 0 ? 24 : 18, bold: idx === 0, color: 'FFFFFF', font: TNR })],
+        spacing: { before: idx === 0 ? 80 : 0, after: idx === infoLines.length - 1 ? 80 : 20 },
+      })),
+    }));
+
+    children.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      rows: [new TableRow({ children: bannerCells })],
+    }));
+    children.push(new Paragraph({ text: '', spacing: { after: 60 } }));
+
+    // Header text below banner
+    if (hp.headerText) {
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        shading: { type: ShadingType.CLEAR, color: 'auto', fill: accent },
+        children: [new TextRun({ text: hp.headerText, size: 20, bold: true, color: 'FFFFFF', font: TNR })],
+        spacing: { before: 0, after: 160 },
+      }));
     }
+    return children;
   }
 
-  const children: (Paragraph | Table)[] = [];
+  // ── Minimal line template ──────────────────────────────────────────────────
+  if (tpl === 'minimal-line') {
+    // Logo
+    if (hp.logoUrl) {
+      const buf = await urlToBuffer(hp.logoUrl);
+      if (buf) {
+        const imgType = detectImageType(buf);
+        const nat = await getImageDimensions(buf);
+        const { width, height } = nat ? scaleToFit(nat.width, nat.height, 180, 70) : { width: 160, height: 55 };
+        children.push(new Paragraph({
+          alignment: AlignmentType.LEFT,
+          children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
+          spacing: { after: 80 },
+        }));
+      }
+    }
+    // Company info
+    for (const [line, idx] of [
+      hp.companyName, hp.companyAddress,
+      [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '),
+      hp.companyWebsite,
+      hp.refNumber ? `Ref: ${hp.refNumber}` : '',
+      `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+    ].filter(Boolean).map((l, i) => [l, i] as [string, number])) {
+      children.push(new Paragraph({
+        children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })],
+        spacing: { after: 30 },
+      }));
+    }
+    // Coloured rule
+    children.push(new Paragraph({
+      border: { bottom: { style: 'single', size: 12, color: accent, space: 4 } },
+      text: '',
+      spacing: { before: 80, after: 80 },
+    }));
+    // Header text
+    if (hp.headerText) {
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [new TextRun({ text: hp.headerText, size: 20, bold: true, color: accent, font: TNR })],
+        spacing: { before: 40, after: 160 },
+      }));
+    }
+    return children;
+  }
 
-  // ── Custom header banner image (user-designed letterhead) ────
-  if (headerImageUrl) {
-    const buf = await urlToBuffer(headerImageUrl);
+  // ── Custom image upload ───────────────────────────────────────────────────
+  if (tpl === 'custom' && hp.headerImageUrl) {
+    const buf = await urlToBuffer(hp.headerImageUrl);
     if (buf) {
       const imgType = detectImageType(buf);
       const nat = await getImageDimensions(buf);
@@ -155,9 +234,9 @@ async function downloadDocx(content: string, filename: string) {
     }
   }
 
-  // ── Logo ────────────────────────────────────────────────────
-  if (logoUrl) {
-    const buf = await urlToBuffer(logoUrl);
+  // ── Fallback / 'none': logo + plain company info (original behaviour) ─────
+  if (hp.logoUrl && tpl !== 'custom') {
+    const buf = await urlToBuffer(hp.logoUrl);
     if (buf) {
       const imgType = detectImageType(buf);
       const nat = await getImageDimensions(buf);
@@ -169,27 +248,80 @@ async function downloadDocx(content: string, filename: string) {
       }));
     }
   }
-
-  // ── Company header lines ─────────────────────────────────────
-  for (const info of [companyName, companyAddress, companyPhone, companyEmail, companyWebsite,
-      refNumber ? `Ref: ${refNumber}` : '',
-      `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`
-    ].filter(Boolean)) {
+  for (const [line, idx] of [
+    hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite,
+    hp.refNumber ? `Ref: ${hp.refNumber}` : '',
+    `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+  ].filter(Boolean).map((l, i) => [l, i] as [string, number])) {
     children.push(new Paragraph({
-      children: [new TextRun({ text: info, size: 20, bold: info === companyName, color: BLACK, font: TNR })],
+      children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })],
       spacing: { after: 40 },
     }));
   }
-
-  // ── Custom header text (below company info) ──────────────────
-  if (headerText) {
+  if (hp.headerText) {
     children.push(new Paragraph({
       alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: headerText, size: 22, bold: true, color: BLACK, font: TNR })],
+      children: [new TextRun({ text: hp.headerText, size: 22, bold: true, color: BLACK, font: TNR })],
       spacing: { before: 120, after: 120 },
       border: { bottom: { style: 'single', size: 6, color: '999999', space: 4 } },
     }));
   }
+  return children;
+}
+
+async function downloadDocx(content: string, filename: string) {
+  const { data: { user } } = await supabase.auth.getUser();
+  let logoUrl = '', sigUrl = '', companyName = '', companyAddress = '',
+      companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '',
+      headerImageUrl = '', headerText = '', footerText = '',
+      headerTemplate = 'none', headerAccentColor = '#1e40af';
+
+  if (user) {
+    let p: any = null;
+    {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text,proposal_header_template,proposal_header_accent_color')
+        .eq('id', user.id)
+        .single();
+      if (data) p = data;
+      else if (error && /column/i.test(error.message || '')) {
+        const { data: basic } = await supabase
+          .from('profiles')
+          .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix')
+          .eq('id', user.id)
+          .single();
+        p = basic || null;
+      }
+    }
+    if (p) {
+      logoUrl            = p.logo_url        || '';
+      sigUrl             = p.signature_url   || '';
+      companyName        = p.company_name    || '';
+      companyAddress     = p.company_address || '';
+      companyPhone       = p.company_phone   || '';
+      companyEmail       = p.company_email   || '';
+      companyWebsite     = p.company_website || '';
+      headerImageUrl     = p.proposal_header_image_url   || '';
+      headerText         = p.proposal_header_text        || '';
+      footerText         = p.proposal_footer_text        || '';
+      headerTemplate     = p.proposal_header_template    || 'none';
+      headerAccentColor  = p.proposal_header_accent_color || '#1e40af';
+      refNumber          = p.company_ref_prefix
+        ? `${p.company_ref_prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`
+        : '';
+    }
+  }
+
+  const children: (Paragraph | Table)[] = [];
+
+  // ── Templated header ─────────────────────────────────────────
+  const headerChildren = await buildDocxHeader({
+    logoUrl, companyName, companyAddress, companyPhone, companyEmail,
+    companyWebsite, refNumber, headerTemplate, headerAccentColor,
+    headerImageUrl, headerText,
+  });
+  children.push(...headerChildren);
 
   children.push(new Paragraph({ text: '', spacing: { after: 240 } }));
 
@@ -337,14 +469,15 @@ async function downloadPdf(content: string, tenderName: string) {
   const { data: { user } } = await supabase.auth.getUser();
   let logoUrl = '', sigUrl = '', companyName = '', companyAddress = '',
       companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '',
-      headerImageUrl = '', headerText = '', footerText = '';
+      headerImageUrl = '', headerText = '', footerText = '',
+      headerTemplate = 'none', headerAccentColor = '#1e40af';
 
   if (user) {
     let p: any = null;
     {
       const { data, error } = await supabase
         .from('profiles')
-        .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text')
+        .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text,proposal_header_template,proposal_header_accent_color')
         .eq('id', user.id)
         .single();
       if (data) p = data;
@@ -358,15 +491,18 @@ async function downloadPdf(content: string, tenderName: string) {
       }
     }
     if (p) {
-      logoUrl        = p.logo_url        || '';
-      sigUrl         = p.signature_url   || '';
-      companyName    = p.company_name    || '';
-      companyAddress = p.company_address || '';
-      companyPhone   = p.company_phone   || '';
-      companyEmail   = p.company_email   || '';
-      headerImageUrl = p.proposal_header_image_url || '';
-      headerText     = p.proposal_header_text      || '';
-      footerText     = p.proposal_footer_text      || '';
+      logoUrl            = p.logo_url        || '';
+      sigUrl             = p.signature_url   || '';
+      companyName        = p.company_name    || '';
+      companyAddress     = p.company_address || '';
+      companyPhone       = p.company_phone   || '';
+      companyEmail       = p.company_email   || '';
+      companyWebsite     = p.company_website || '';
+      headerImageUrl     = p.proposal_header_image_url   || '';
+      headerText         = p.proposal_header_text        || '';
+      footerText         = p.proposal_footer_text        || '';
+      headerTemplate     = p.proposal_header_template    || 'none';
+      headerAccentColor  = p.proposal_header_accent_color || '#1e40af';
       companyWebsite = p.company_website || '';
       refNumber      = p.company_ref_prefix
         ? `${p.company_ref_prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`
@@ -402,19 +538,69 @@ async function downloadPdf(content: string, tenderName: string) {
   .footer-label { font-size: 10pt; color: #444; margin: 2px 0 8px 0; }
   .footer-sig { max-width: 180px; max-height: 90px; object-fit: contain; margin-top: 6px; display: block; }
   .custom-footer-text { margin-top: 24px; padding-top: 8px; border-top: 1px solid #999; font-size: 9pt; font-style: italic; color: #555; text-align: center; line-height: 1.4; }
+  /* banner templates */
+  .tpl-banner { display:flex; align-items:center; gap:14px; padding:12px 16px; margin-bottom:14px; }
+  .tpl-banner img { max-height:55px; object-fit:contain; }
+  .tpl-banner-info .name { font-size:13pt; font-weight:bold; color:#fff; }
+  .tpl-banner-info .sub  { font-size:9pt; color:rgba(255,255,255,0.75); }
+  .tpl-banner-text { font-size:10pt; font-weight:bold; text-align:center; padding:5px 0 6px; margin-bottom:12px; }
+  /* minimal-line template */
+  .tpl-minimal { margin-bottom:12px; }
+  .tpl-minimal-row { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  .tpl-minimal-row img { max-height:50px; object-fit:contain; }
+  .tpl-minimal-info .name { font-size:12pt; font-weight:bold; color:#000; }
+  .tpl-minimal-info .sub  { font-size:9pt; color:#555; }
+  .tpl-minimal-rule { height:3px; border-radius:2px; margin-bottom:6px; }
+  .tpl-minimal-text { font-size:10pt; font-weight:bold; text-align:center; padding:3px 0 10px; }
+  /* custom / legacy */
+  .header-banner { width:100%; max-height:130px; object-fit:contain; margin-bottom:12px; display:block; }
+  .header-logo { max-width:180px; max-height:70px; object-fit:contain; margin-bottom:10px; display:block; }
+  .header-info { font-size:10pt; margin-bottom:2px; }
+  .header-info.bold { font-weight:bold; }
+  .custom-header-text { font-size:11pt; font-weight:bold; text-align:center; margin:10px 0; padding-bottom:6px; border-bottom:1px solid #999; }
+  .spacer { height:16px; }
   @media print { body { padding: 15mm 15mm; } }
 </style>
 </head><body>
-${headerImageUrl ? `<img class="header-banner" src="${headerImageUrl}" />` : ''}
-${logoUrl ? `<img class="header-logo" src="${logoUrl}" />` : ''}
-${companyName    ? `<div class="header-info bold">${companyName}</div>`    : ''}
-${companyAddress ? `<div class="header-info">${companyAddress}</div>`      : ''}
-${companyPhone   ? `<div class="header-info">${companyPhone}</div>`        : ''}
-${companyEmail   ? `<div class="header-info">${companyEmail}</div>`        : ''}
-${companyWebsite ? `<div class="header-info">${companyWebsite}</div>`      : ''}
-${refNumber      ? `<div class="header-info">Ref: ${refNumber}</div>`      : ''}
-<div class="header-info">Date: ${dateStr}</div>
-${headerText ? `<div class="custom-header-text">${headerText}</div>` : ''}
+${(() => {
+  const isBanner = ['blue-banner','green-banner','red-banner','dark-banner'].includes(headerTemplate);
+  const color = headerAccentColor || '#1e40af';
+  const infoLines = [companyAddress, [companyPhone, companyEmail].filter(Boolean).join('  |  '), companyWebsite, refNumber ? `Ref: ${refNumber}` : '', `Date: ${dateStr}`].filter(Boolean);
+  if (isBanner) {
+    return `<div class="tpl-banner" style="background:${color}">
+      ${logoUrl ? `<img src="${logoUrl}" style="max-height:55px;object-fit:contain;filter:brightness(10)" />` : ''}
+      <div class="tpl-banner-info">
+        ${companyName ? `<div class="name">${companyName}</div>` : ''}
+        ${infoLines.map(l => `<div class="sub">${l}</div>`).join('')}
+      </div>
+    </div>
+    ${headerText ? `<div class="tpl-banner-text" style="color:${color};border-bottom:2px solid ${color}">${headerText}</div>` : ''}`;
+  }
+  if (headerTemplate === 'minimal-line') {
+    return `<div class="tpl-minimal">
+      <div class="tpl-minimal-row">
+        ${logoUrl ? `<img src="${logoUrl}" style="max-height:50px;object-fit:contain" />` : ''}
+        <div class="tpl-minimal-info">
+          ${companyName ? `<div class="name">${companyName}</div>` : ''}
+          ${infoLines.map(l => `<div class="sub">${l}</div>`).join('')}
+        </div>
+      </div>
+      <div class="tpl-minimal-rule" style="background:${color}"></div>
+      ${headerText ? `<div class="tpl-minimal-text" style="color:${color}">${headerText}</div>` : ''}
+    </div>`;
+  }
+  // custom image or none/legacy
+  return `${headerImageUrl ? `<img class="header-banner" src="${headerImageUrl}" />` : ''}
+    ${logoUrl ? `<img class="header-logo" src="${logoUrl}" />` : ''}
+    ${companyName    ? `<div class="header-info bold">${companyName}</div>`    : ''}
+    ${companyAddress ? `<div class="header-info">${companyAddress}</div>`      : ''}
+    ${companyPhone   ? `<div class="header-info">${companyPhone}</div>`        : ''}
+    ${companyEmail   ? `<div class="header-info">${companyEmail}</div>`        : ''}
+    ${companyWebsite ? `<div class="header-info">${companyWebsite}</div>`      : ''}
+    ${refNumber      ? `<div class="header-info">Ref: ${refNumber}</div>`      : ''}
+    <div class="header-info">Date: ${dateStr}</div>
+    ${headerText ? `<div class="custom-header-text">${headerText}</div>` : ''}`;
+})()}
 <div class="spacer"></div>
 ${bodyHtml}
 <div class="footer">

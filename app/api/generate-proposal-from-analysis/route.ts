@@ -162,6 +162,8 @@ export async function POST(request: NextRequest) {
         headerImageUrl: profile?.proposal_header_image_url,
         headerText: profile?.proposal_header_text,
         footerText: profile?.proposal_footer_text,
+        headerTemplate: profile?.proposal_header_template,
+        headerAccentColor: profile?.proposal_header_accent_color,
       },
     });
   } catch (error) {

@@ -10,6 +10,8 @@
 -- alter table profiles add column if not exists proposal_header_image_url text;
 -- alter table profiles add column if not exists proposal_header_text text;
 -- alter table profiles add column if not exists proposal_footer_text text;
+-- alter table profiles add column if not exists proposal_header_template text default 'none';
+-- alter table profiles add column if not exists proposal_header_accent_color text default '#1e40af';
 
 create table profiles (
   id uuid references auth.users on delete cascade primary key,
@@ -29,6 +31,8 @@ create table profiles (
   proposal_header_image_url text,      -- custom letterhead banner image
   proposal_header_text text,           -- custom header line
   proposal_footer_text text,           -- custom footer block below signature
+  proposal_header_template text default 'none', -- 'none'|'blue-banner'|'green-banner'|'red-banner'|'dark-banner'|'minimal-line'|'custom'
+  proposal_header_accent_color text default '#1e40af', -- hex colour for banner/minimal-line templates
   created_at timestamptz default now()
 );
 

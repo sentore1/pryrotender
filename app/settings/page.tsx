@@ -76,6 +76,10 @@ export default function SettingsPage() {
   const [footerText, setFooterText] = useState('');
   const [headerImageUrl, setHeaderImageUrl] = useState('');
   const [headerImageFile, setHeaderImageFile] = useState<File | null>(null);
+  // Header template
+  type HeaderTemplate = 'none' | 'blue-banner' | 'green-banner' | 'red-banner' | 'dark-banner' | 'minimal-line' | 'custom';
+  const [headerTemplate, setHeaderTemplate] = useState<HeaderTemplate>('none');
+  const [headerAccentColor, setHeaderAccentColor] = useState('#1e40af');
 
   // Employees / CVs
   type Employee = { id: string; name: string; role: string; bio: string; skills: string[]; experience_years: string; cv_url: string };
@@ -166,6 +170,8 @@ export default function SettingsPage() {
         setHeaderText(p.proposal_header_text || '');
         setFooterText(p.proposal_footer_text || '');
         setHeaderImageUrl(p.proposal_header_image_url || '');
+        setHeaderTemplate((p.proposal_header_template as any) || 'none');
+        setHeaderAccentColor(p.proposal_header_accent_color || '#1e40af');
         if (p.sidebar_categories?.length) {
           setSidebarItems(p.sidebar_categories.map((cat: string) => ALL_NAV_CATS.find(n => n.cat === cat) || { label: cat, cat }));
         }
@@ -342,6 +348,8 @@ export default function SettingsPage() {
       proposal_header_text: headerText,
       proposal_footer_text: footerText,
       proposal_header_image_url: hImgUrl,
+      proposal_header_template: headerTemplate,
+      proposal_header_accent_color: headerAccentColor,
     }).eq('id', userIdRef.current);
     setSaved(true); setTimeout(() => setSaved(false), 2000);
     setSaving(false);
@@ -1206,33 +1214,211 @@ export default function SettingsPage() {
 
             {/* ── Custom Header Design ─────────────────────────────────── */}
             <div>
-              <h2 className="font-semibold text-gray-800 mb-1">Custom Proposal Header</h2>
-              <p className="text-xs text-gray-400 mb-3">Add a custom header image (e.g. letterhead banner) and text that appears at the top of every generated proposal and downloaded PDF/DOCX.</p>
+              <h2 className="font-semibold text-gray-800 mb-1">Proposal Header Design</h2>
+              <p className="text-xs text-gray-400 mb-4">Pick a built-in template or upload your own. The header appears at the top of every generated proposal, DOCX, and PDF.</p>
 
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-medium text-gray-600 block mb-1">Header Banner Image</label>
-                  <input type="file" accept="image/*"
-                    onChange={e => { const f = e.target.files?.[0]; if (f) { setHeaderImageFile(f); setHeaderImageUrl(URL.createObjectURL(f)); } }}
-                    className="block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
-                  <p className="text-xs text-gray-400 mt-1">Displayed above your company logo/info. Ideal size: 1200×200px.</p>
+              {/* ── Template grid ── */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+
+                {/* None */}
+                <button onClick={() => setHeaderTemplate('none')}
+                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'none' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 bg-gray-50 flex items-center justify-center">
+                    <span className="text-xs text-gray-400 font-medium">No header</span>
+                  </div>
+                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">None</div>
+                  {headerTemplate === 'none' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+                {/* Blue Banner */}
+                <button onClick={() => { setHeaderTemplate('blue-banner'); setHeaderAccentColor('#1e40af'); }}
+                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'blue-banner' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 flex flex-col" style={{ background: '#1e40af' }}>
+                    <div className="flex-1 flex items-center px-3 gap-2">
+                      <div className="w-5 h-5 bg-white/30 rounded" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-1.5 bg-white rounded w-3/4" />
+                        <div className="h-1 bg-white/50 rounded w-1/2" />
+                      </div>
+                    </div>
+                    <div className="h-1 bg-white/20" />
+                  </div>
+                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Blue Banner</div>
+                  {headerTemplate === 'blue-banner' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+                {/* Green Banner */}
+                <button onClick={() => { setHeaderTemplate('green-banner'); setHeaderAccentColor('#166534'); }}
+                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'green-banner' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 flex flex-col" style={{ background: '#166534' }}>
+                    <div className="flex-1 flex items-center px-3 gap-2">
+                      <div className="w-5 h-5 bg-white/30 rounded" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-1.5 bg-white rounded w-3/4" />
+                        <div className="h-1 bg-white/50 rounded w-1/2" />
+                      </div>
+                    </div>
+                    <div className="h-1 bg-white/20" />
+                  </div>
+                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Green Banner</div>
+                  {headerTemplate === 'green-banner' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+                {/* Red Banner */}
+                <button onClick={() => { setHeaderTemplate('red-banner'); setHeaderAccentColor('#991b1b'); }}
+                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'red-banner' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 flex flex-col" style={{ background: '#991b1b' }}>
+                    <div className="flex-1 flex items-center px-3 gap-2">
+                      <div className="w-5 h-5 bg-white/30 rounded" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-1.5 bg-white rounded w-3/4" />
+                        <div className="h-1 bg-white/50 rounded w-1/2" />
+                      </div>
+                    </div>
+                    <div className="h-1 bg-white/20" />
+                  </div>
+                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Red Banner</div>
+                  {headerTemplate === 'red-banner' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+                {/* Dark Banner */}
+                <button onClick={() => { setHeaderTemplate('dark-banner'); setHeaderAccentColor('#111827'); }}
+                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'dark-banner' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 flex flex-col" style={{ background: '#111827' }}>
+                    <div className="flex-1 flex items-center px-3 gap-2">
+                      <div className="w-5 h-5 bg-white/30 rounded" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-1.5 bg-white rounded w-3/4" />
+                        <div className="h-1 bg-white/50 rounded w-1/2" />
+                      </div>
+                    </div>
+                    <div className="h-1 bg-white/20" />
+                  </div>
+                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Dark Banner</div>
+                  {headerTemplate === 'dark-banner' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+                {/* Minimal Line */}
+                <button onClick={() => setHeaderTemplate('minimal-line')}
+                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'minimal-line' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 bg-white flex flex-col justify-center px-3 gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="w-5 h-5 bg-gray-200 rounded" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-1.5 bg-gray-700 rounded w-3/4" />
+                        <div className="h-1 bg-gray-300 rounded w-1/2" />
+                      </div>
+                    </div>
+                    <div className="h-0.5 rounded" style={{ background: headerAccentColor }} />
+                  </div>
+                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Minimal Line</div>
+                  {headerTemplate === 'minimal-line' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+                {/* Custom Upload */}
+                <button onClick={() => setHeaderTemplate('custom')}
+                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'custom' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 bg-gray-50 flex flex-col items-center justify-center gap-1">
+                    <span className="text-lg">🖼</span>
+                    <span className="text-[10px] text-gray-500">Upload image</span>
+                  </div>
+                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Custom Image</div>
+                  {headerTemplate === 'custom' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+              </div>
+
+              {/* ── Colour customiser (shown for all banner templates + minimal-line) ── */}
+              {(headerTemplate === 'blue-banner' || headerTemplate === 'green-banner' || headerTemplate === 'red-banner' || headerTemplate === 'dark-banner' || headerTemplate === 'minimal-line') && (
+                <div className="mb-4 p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 block mb-2">
+                      {headerTemplate === 'minimal-line' ? 'Accent Line Colour' : 'Banner Colour'} — pick or type a hex code
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <input type="color" value={headerAccentColor}
+                        onChange={e => setHeaderAccentColor(e.target.value)}
+                        className="w-10 h-10 rounded-lg border border-gray-200 cursor-pointer p-0.5 bg-white" />
+                      <input type="text" value={headerAccentColor}
+                        onChange={e => { if (/^#[0-9a-fA-F]{0,6}$/.test(e.target.value)) setHeaderAccentColor(e.target.value); }}
+                        className="w-28 px-3 py-2 border border-gray-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                      <div className="flex gap-1.5 flex-wrap">
+                        {['#1e40af','#166534','#991b1b','#111827','#7c3aed','#0e7490','#b45309','#374151'].map(c => (
+                          <button key={c} onClick={() => setHeaderAccentColor(c)}
+                            className="w-6 h-6 rounded-full border-2 transition hover:scale-110"
+                            style={{ background: c, borderColor: headerAccentColor === c ? '#3b82f6' : 'transparent' }} />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Live preview */}
+                  <div>
+                    <p className="text-xs text-gray-500 mb-2">Live preview</p>
+                    {headerTemplate === 'minimal-line' ? (
+                      <div className="rounded-lg border border-gray-200 overflow-hidden bg-white px-4 py-3">
+                        <div className="flex items-center gap-3 mb-2">
+                          {logoUrl
+                            ? <img src={logoUrl} className="h-8 object-contain" alt="logo" />
+                            : <div className="w-8 h-8 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-400">Logo</div>}
+                          <div>
+                            <div className="text-sm font-bold text-gray-900">{company.company_name || 'Your Company Name'}</div>
+                            <div className="text-xs text-gray-500">{company.company_address || 'Address, Kigali, Rwanda'}</div>
+                          </div>
+                        </div>
+                        <div className="h-0.5 rounded" style={{ background: headerAccentColor }} />
+                        {headerText && <div className="mt-2 text-xs font-semibold text-center" style={{ color: headerAccentColor }}>{headerText}</div>}
+                      </div>
+                    ) : (
+                      <div className="rounded-lg overflow-hidden border border-gray-200">
+                        <div className="px-4 py-3 flex items-center gap-3" style={{ background: headerAccentColor }}>
+                          {logoUrl
+                            ? <img src={logoUrl} className="h-8 object-contain brightness-200" alt="logo" />
+                            : <div className="w-8 h-8 bg-white/20 rounded flex items-center justify-center text-xs text-white/70">Logo</div>}
+                          <div>
+                            <div className="text-sm font-bold text-white">{company.company_name || 'Your Company Name'}</div>
+                            <div className="text-xs text-white/70">{company.company_address || 'Address, Kigali, Rwanda'}</div>
+                          </div>
+                        </div>
+                        {headerText && (
+                          <div className="px-4 py-1.5 text-xs font-semibold text-center bg-white border-b border-gray-100" style={{ color: headerAccentColor }}>{headerText}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ── Custom upload (shown when 'custom' is selected) ── */}
+              {headerTemplate === 'custom' && (
+                <div className="mb-4 p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
+                  <div>
+                    <label className="text-xs font-medium text-gray-600 block mb-1">Header Banner Image</label>
+                    <input type="file" accept="image/*"
+                      onChange={e => { const f = e.target.files?.[0]; if (f) { setHeaderImageFile(f); setHeaderImageUrl(URL.createObjectURL(f)); } }}
+                      className="block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
+                    <p className="text-xs text-gray-400 mt-1">Full-width letterhead image. Ideal size: 1200×200px.</p>
+                  </div>
                   {headerImageUrl && (
-                    <div className="mt-2 relative inline-block">
-                      <img src={headerImageUrl} className="max-h-20 object-contain rounded border border-gray-200 bg-gray-50 p-1" alt="header preview" />
+                    <div className="relative inline-block">
+                      <img src={headerImageUrl} className="max-h-20 object-contain rounded border border-gray-200 bg-white p-1" alt="header preview" />
                       <button onClick={() => { setHeaderImageUrl(''); setHeaderImageFile(null); }}
                         className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center hover:bg-red-600">✕</button>
                     </div>
                   )}
                 </div>
+              )}
 
+              {/* ── Header text (shown for all non-none templates) ── */}
+              {headerTemplate !== 'none' && (
                 <div>
-                  <label className="text-xs font-medium text-gray-600 block mb-1">Header Text (optional)</label>
+                  <label className="text-xs font-medium text-gray-600 block mb-1">Header Text <span className="text-gray-400">(optional)</span></label>
                   <input type="text" value={headerText} onChange={e => setHeaderText(e.target.value)}
                     placeholder="e.g. CONFIDENTIAL TENDER SUBMISSION — Ref No. 2026/001"
                     className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                  <p className="text-xs text-gray-400 mt-1">Appears as a styled line below the banner image.</p>
+                  <p className="text-xs text-gray-400 mt-1">Appears as a styled line below the header.</p>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* ── Custom Footer Design ─────────────────────────────────── */}
