@@ -124,6 +124,7 @@ function RegisterForm() {
   const router = useRouter();
   const params = useSearchParams();
   const reason = params.get('reason');
+  const refTenderId = params.get('ref'); // tender shared via link
 
   const [step, setStep] = useState<'details' | 'verify-email' | 'payment' | 'momo-instructions' | 'upload-reference'>(() => {
     // After email verification, Supabase redirects back with step=payment in URL
@@ -234,7 +235,11 @@ function RegisterForm() {
 
     // After email confirmation, redirect to auth/callback which will
     // create the profile with a free trial and send them to /dashboard
-    const confirmRedirect = `${window.location.origin}/auth/callback?next=/dashboard`;
+    // If a tender ref exists, pass it through so user lands on that tender
+    const tenderRef = refTenderId || localStorage.getItem('pryro_ref_tender') || '';
+    if (tenderRef) localStorage.setItem('pryro_ref_tender', tenderRef);
+    const nextUrl = tenderRef ? `/dashboard?openTender=${tenderRef}` : '/dashboard';
+    const confirmRedirect = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`;
 
     const { data, error: err } = await supabase.auth.signUp({
       email,
@@ -263,7 +268,8 @@ function RegisterForm() {
           role: 'user',
         });
 
-        router.push('/dashboard');
+        router.push(tenderRef ? `/dashboard?openTender=${tenderRef}` : '/dashboard');
+        if (tenderRef) localStorage.removeItem('pryro_ref_tender');
       } else {
         // Email confirmation required — save company name and show holding screen
         await supabase.from('profiles').upsert({ id: data.user.id, email, company_name: company });

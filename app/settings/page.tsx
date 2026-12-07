@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
+import { PRICES } from '@/lib/pricing';
 
 const CATEGORIES = ['IT & Technology', 'Construction', 'Medical', 'Consultancy', 'Goods & Supply', 'Services'];
 
@@ -38,6 +39,11 @@ export default function SettingsPage() {
   const [tab, setTab] = useState<'company' | 'proposal' | 'notifications' | 'email' | 'sidebar' | 'subscription' | 'employees' | 'pricing' | 'suppliers' | 'documents'>('company');
   const [cancelling, setCancelling] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [subCurrency, setSubCurrency] = useState<'RWF' | 'USDT'>('RWF');
+  const [showAsSupplier, setShowAsSupplier] = useState(false);
+  const [supplierCategories, setSupplierCategories] = useState<string[]>([]);
+  const [supplierCatInput, setSupplierCatInput] = useState('');
+  const [savingVisibility, setSavingVisibility] = useState(false);
 
   const [company, setCompany] = useState({ company_name: '', company_address: '', company_phone: '', company_email: '', company_website: '', company_ref_prefix: '' });
   const [logoUrl, setLogoUrl] = useState('');
@@ -164,6 +170,8 @@ export default function SettingsPage() {
         setSigUrl(p.signature_url || '');
         setStampUrl(p.stamp_url || '');
         setBio(p.company_bio || '');
+        setShowAsSupplier(p.show_as_supplier || false);
+        setSupplierCategories(p.supplier_categories || []);
         setRequiredDocs(p.required_documents || []);
         setFormerClients(p.former_clients || []);
         setProposalLength((p.proposal_length as '1' | '10' | '20') || '10');
@@ -340,7 +348,7 @@ export default function SettingsPage() {
       setHeaderImageUrl(hImgUrl);
       setHeaderImageFile(null);
     }
-    await supabase.from('profiles').update({
+    const { error } = await supabase.from('profiles').update({
       company_bio: bio,
       required_documents: requiredDocs,
       former_clients: formerClients,
@@ -351,7 +359,16 @@ export default function SettingsPage() {
       proposal_header_template: headerTemplate,
       proposal_header_accent_color: headerAccentColor,
     }).eq('id', userIdRef.current);
-    setSaved(true); setTimeout(() => setSaved(false), 2000);
+
+    if (error) {
+      console.error('saveProposal error:', error.message, error.details, error.hint);
+      alert(`Save failed: ${error.message}`);
+      setSaving(false);
+      return;
+    }
+
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
     setSaving(false);
   };
 
@@ -1496,7 +1513,55 @@ export default function SettingsPage() {
         )}
 
         {tab === 'subscription' && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-5">
+          <div className="space-y-5">
+            {/* Supplier visibility card */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+              <h2 className="font-semibold text-gray-800">Supplier Profile Visibility</h2>
+              <p className="text-xs text-gray-400">When enabled, your company name, logo, and categories will appear in the Supplier Directory so other users can send you quote requests directly.</p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-700">Show my profile to other users</p>
+                  <p className="text-xs text-gray-400">Visible in the Supplier Directory</p>
+                </div>
+                <button onClick={() => setShowAsSupplier(v => !v)}
+                  className={`relative w-11 h-6 rounded-full transition-colors ${showAsSupplier ? 'bg-blue-600' : 'bg-gray-200'}`}>
+                  <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${showAsSupplier ? 'translate-x-5' : ''}`} />
+                </button>
+              </div>
+              {showAsSupplier && (
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-gray-600 block">Your supplier categories</label>
+                  <p className="text-xs text-gray-400">Add the categories of products/services you supply (e.g. IT Equipment, Construction, Medical Supplies).</p>
+                  <div className="flex gap-2">
+                    <input type="text" value={supplierCatInput} onChange={e => setSupplierCatInput(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter' && supplierCatInput.trim()) { setSupplierCategories(c => c.includes(supplierCatInput.trim()) ? c : [...c, supplierCatInput.trim()]); setSupplierCatInput(''); } }}
+                      placeholder="e.g. IT Equipment, Furniture..."
+                      className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <button onClick={() => { if (supplierCatInput.trim()) { setSupplierCategories(c => c.includes(supplierCatInput.trim()) ? c : [...c, supplierCatInput.trim()]); setSupplierCatInput(''); } }}
+                      className="px-3 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700">Add</button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {supplierCategories.map(cat => (
+                      <span key={cat} className="flex items-center gap-1 px-2 py-1 bg-blue-50 text-blue-700 text-xs rounded-full font-medium">
+                        {cat}
+                        <button onClick={() => setSupplierCategories(c => c.filter(x => x !== cat))} className="text-blue-400 hover:text-blue-700">×</button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <button onClick={async () => {
+                setSavingVisibility(true);
+                await supabase.from('profiles').update({ show_as_supplier: showAsSupplier, supplier_categories: supplierCategories }).eq('id', userIdRef.current);
+                setSavingVisibility(false);
+                setSaved(true); setTimeout(() => setSaved(false), 2000);
+              }} disabled={savingVisibility}
+                className="w-full py-2.5 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition text-sm">
+                {savingVisibility ? 'Saving...' : saved ? '✓ Saved!' : 'Save Visibility Settings'}
+              </button>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-5">
             <h2 className="font-semibold text-gray-800">Subscription</h2>
 
             {/* Current status */}
@@ -1513,44 +1578,53 @@ export default function SettingsPage() {
               <p className="text-xs text-gray-500">Renews / Expires: <span className="font-medium text-gray-700">{profile.subscription_end}</span></p>
             )}
 
+            {/* Currency toggle */}
+            <div className="flex justify-center">
+              <div className="flex bg-gray-100 p-1 gap-1 rounded">
+                <button onClick={() => setSubCurrency('RWF')} className={`px-4 py-1.5 text-sm font-semibold transition rounded ${subCurrency === 'RWF' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>RWF</button>
+                <button onClick={() => setSubCurrency('USDT')} className={`px-4 py-1.5 text-sm font-semibold transition rounded ${subCurrency === 'USDT' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>USDT</button>
+              </div>
+            </div>
+
             {/* Plan cards */}
             <div>
               <p className="text-xs font-semibold text-gray-500 mb-3 uppercase tracking-wider">
                 {profile?.subscription_status === 'active' ? 'Upgrade or Change Plan' : 'Choose a Plan'}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Monthly */}
-                <div className={`border-2 rounded-xl p-4 space-y-3 transition ${profile?.subscription_plan === 'monthly' && profile?.subscription_status === 'active' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
+                <div className={`border-2 rounded-xl p-5 space-y-4 transition ${profile?.subscription_plan === 'monthly' && profile?.subscription_status === 'active' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
                   <div>
-                    <p className="text-xs font-bold text-gray-500 uppercase">Monthly</p>
-                    <p className="text-xl font-bold text-gray-900 mt-0.5">100 RWF <span className="text-xs font-normal text-gray-400">/mo</span></p>
+                    <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Monthly</p>
+                    <p className="text-3xl font-bold text-gray-900 mt-1">{PRICES[subCurrency].monthly} <span className="text-sm font-normal text-gray-400">/mo</span></p>
+                    <p className="text-xs text-gray-400 mt-0.5">Billed monthly</p>
                   </div>
-                  <ul className="space-y-1.5 text-xs text-gray-600">
+                  <ul className="space-y-2 text-sm text-gray-600">
                     {['All tenders access','AI proposal generation','Analyse tender','Form Filler AI','DOCX export','Email notifications'].map(f => (
-                      <li key={f} className="flex items-center gap-1.5"><span className="text-green-500 font-bold">✓</span>{f}</li>
+                      <li key={f} className="flex items-center gap-2"><span className="text-gray-900 font-bold">✓</span>{f}</li>
                     ))}
                   </ul>
-                  <Link href="/register?plan=monthly&currency=RWF"
-                    className="block text-center py-2 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 transition">
-                    {profile?.subscription_plan === 'monthly' && profile?.subscription_status === 'active' ? 'Renew Monthly' : 'Get Monthly'}
+                  <Link href={`/register?plan=monthly&currency=${subCurrency}`}
+                    className="block text-center py-2.5 bg-gray-900 text-white text-sm font-semibold rounded-lg hover:bg-gray-800 transition">
+                    {profile?.subscription_plan === 'monthly' && profile?.subscription_status === 'active' ? 'Renew Monthly' : 'Get Started'}
                   </Link>
                 </div>
                 {/* Annual */}
-                <div className={`border-2 rounded-xl p-4 space-y-3 transition relative ${profile?.subscription_plan === 'annual' && profile?.subscription_status === 'active' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
-                  <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-green-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">Best Value</span>
+                <div className={`border-2 rounded-xl p-5 space-y-4 transition relative ${profile?.subscription_plan === 'annual' && profile?.subscription_status === 'active' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
+                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 text-white text-xs font-bold px-3 py-1 rounded-full" style={{backgroundColor:'#22C55E'}}>Best Value</span>
                   <div>
-                    <p className="text-xs font-bold text-gray-500 uppercase">Annual</p>
-                    <p className="text-xl font-bold text-gray-900 mt-0.5">100 RWF <span className="text-xs font-normal text-gray-400">/yr</span></p>
-                    <p className="text-xs text-green-600">Save 100 RWF vs monthly</p>
+                    <p className="text-xs font-bold text-gray-900 uppercase tracking-wider">Annual</p>
+                    <p className="text-3xl font-bold text-gray-900 mt-1">{PRICES[subCurrency].annual} <span className="text-sm font-normal text-gray-400">/yr</span></p>
+                    <p className="text-xs text-green-600 mt-0.5">{PRICES[subCurrency].save}</p>
                   </div>
-                  <ul className="space-y-1.5 text-xs text-gray-600">
+                  <ul className="space-y-2 text-sm text-gray-600">
                     {['All tenders access','AI proposal generation','Analyse tender','Form Filler AI','DOCX export','Email notifications','Priority support'].map(f => (
-                      <li key={f} className="flex items-center gap-1.5"><span className="text-green-500 font-bold">✓</span>{f}</li>
+                      <li key={f} className="flex items-center gap-2"><span className="text-gray-900 font-bold">✓</span>{f}</li>
                     ))}
                   </ul>
-                  <Link href="/register?plan=annual&currency=RWF"
-                    className="block text-center py-2 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 transition">
-                    {profile?.subscription_plan === 'annual' && profile?.subscription_status === 'active' ? 'Renew Annual' : 'Get Annual'}
+                  <Link href={`/register?plan=annual&currency=${subCurrency}`}
+                    className="block text-center py-2.5 font-semibold hover:opacity-90 transition text-sm text-white rounded-lg" style={{backgroundColor:'#3A86FF'}}>
+                    {profile?.subscription_plan === 'annual' && profile?.subscription_status === 'active' ? 'Renew Annual' : 'Get Started'}
                   </Link>
                 </div>
               </div>
@@ -1584,6 +1658,7 @@ export default function SettingsPage() {
               }} className="w-full py-2.5 bg-red-50 text-red-600 font-semibold rounded-lg hover:bg-red-100 disabled:opacity-50 transition text-sm border border-red-200">
                 {deleting ? 'Deleting...' : 'Delete Account'}
               </button>
+            </div>
             </div>
           </div>
         )}

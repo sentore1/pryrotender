@@ -4,6 +4,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { Tender } from '@/lib/scraper';
 import { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType } from 'docx';
 import { saveAs } from 'file-saver';
+import PreFlightModal from '@/components/PreFlightModal';
 
 // ─── DOCX image helpers ───────────────────────────────────────────────────────
 const TNR = 'Times New Roman';
@@ -340,7 +341,7 @@ const ALL_SOURCES = [
 
 // -- Tender card ---------------------------------------------------------------
 const SOURCE_COLORS: Record<string, string> = {
-  'Umucyo (Gov)': 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+  'Umucyo (Gov)': 'bg-emerald-50 text-emerald-700',
 };
 
 function TenderCard({
@@ -351,19 +352,23 @@ function TenderCard({
 }) {
   const matchPct = stableMatchPct(tender.id || tender.title || '');
   const tag = tenderTag(tender);
+  const [showShare, setShowShare] = useState(false);
 
   return (
-    <article className={`rounded-2xl border p-4 transition-all duration-150 ${selected ? 'border-[#CBD5E1] bg-[#F5F7FA]' : 'border-[#E2E8F0] bg-white hover:bg-[#F5F7FA] hover:border-[#CBD5E1]'}`}>
+    <article
+      className={`rounded-2xl p-4 transition-all duration-150 ${selected ? 'bg-[#F5F7FA]' : 'bg-white hover:bg-[#F5F7FA]'}`}
+      style={{ boxShadow: selected ? '0 0 0 2px #0083FF, 0 4px 16px rgba(15,23,42,0.12)' : '0 2px 12px rgba(15,23,42,0.10), 0 1px 4px rgba(15,23,42,0.06), 0 0 0 1px rgba(15,23,42,0.04)' }}
+    >
       {/* Top row */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="font-mono text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] px-2 py-0.5 rounded-md shrink-0">
+          <span className="font-mono text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] px-2 py-0.5 rounded-md shrink-0">
             {tag}
           </span>
           {tender.organization && tender.organization !== 'Not specified' && (
             <span className="text-[12.5px] font-medium text-[#475569] truncate">{tender.organization}</span>
           )}
-          <span className="hidden sm:inline-flex items-center font-mono text-[10px] font-medium text-[#64748B] bg-[#F1F5F9] border border-[#E2E8F0] px-1.5 py-0.5 rounded-md tabular-nums shrink-0">
+          <span className="hidden sm:inline-flex items-center font-mono text-[10px] font-medium text-[#64748B] bg-[#F1F5F9] px-1.5 py-0.5 rounded-md tabular-nums shrink-0">
             {matchPct}% Match
           </span>
         </div>
@@ -418,15 +423,72 @@ function TenderCard({
       )}
 
       {/* Bottom row */}
-      <div className="flex items-center justify-between pt-2.5 border-t border-[#E2E8F0]/70">
+      <div className="flex items-center justify-between pt-2.5 border-t border-[#E2E8F0]/70 relative">
         <span className="font-mono text-[11.5px] text-[#94A3B8] tabular-nums">{tender.deadline || 'Not specified'}</span>
-        {tender.source && (
-          <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-md ${SOURCE_COLORS[tender.source] ?? 'bg-[#F5F7FA] text-[#475569] border border-[#E2E8F0]'}`}>
-            {tender.source}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {tender.source && (
+            <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-md ${SOURCE_COLORS[tender.source] ?? 'bg-[#F5F7FA] text-[#475569]'}`}>
+              {tender.source}
+            </span>
+          )}
+          <button
+            onClick={e => { e.stopPropagation(); setShowShare(v => !v); }}
+            className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#0F172A] hover:bg-[#F5F7FA] transition"
+            title="Share tender"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+            </svg>
+          </button>
+        </div>
+        {showShare && <SharePopover tender={tender} onClose={() => setShowShare(false)} />}
       </div>
     </article>
+  );
+}
+
+// -- Share Popover -------------------------------------------------------------
+function SharePopover({ tender, onClose }: { tender: Tender; onClose: () => void }) {
+  const shareUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://tender.pryro.com'}/tender/${tender.id}`;
+  const shareText = `Check out this tender: ${tender.title}`;
+
+  const copyLink = () => { navigator.clipboard.writeText(shareUrl); onClose(); };
+  const shareWhatsApp = () => { window.open(`https://wa.me/?text=${encodeURIComponent(`${shareText}\n${shareUrl}`)}`, '_blank'); onClose(); };
+  const shareEmail = () => { window.open(`mailto:?subject=${encodeURIComponent(tender.title)}&body=${encodeURIComponent(`${shareText}\n\n${shareUrl}`)}`, '_blank'); onClose(); };
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      // Don't close if click is inside the popover itself
+      if ((e.target as HTMLElement).closest('[data-share-popover]')) return;
+      onClose();
+    };
+    // Delay one frame so the opening click doesn't immediately close
+    const id = requestAnimationFrame(() => document.addEventListener('click', handler));
+    return () => { cancelAnimationFrame(id); document.removeEventListener('click', handler); };
+  }, [onClose]);
+
+  return (
+    <div
+      className="absolute bottom-10 right-0 z-50 bg-white rounded-2xl border border-[#E2E8F0] p-1 w-44"
+      style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.12)' }}
+      data-share-popover
+      onClick={e => e.stopPropagation()}
+    >
+      <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">Share</div>
+      <button onClick={copyLink} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl text-[12px] font-medium text-[#0F172A] hover:bg-[#F5F7FA] transition">
+        <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-[#475569]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        Copy link
+      </button>
+      <button onClick={shareWhatsApp} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl text-[12px] font-medium text-[#0F172A] hover:bg-[#F5F7FA] transition">
+        <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-[#25D366]" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.123.554 4.117 1.526 5.845L0 24l6.335-1.502A11.954 11.954 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.818 9.818 0 01-5.001-1.368l-.36-.214-3.728.883.916-3.618-.235-.372A9.818 9.818 0 1112 21.818z"/></svg>
+        WhatsApp
+      </button>
+      <button onClick={shareEmail} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl text-[12px] font-medium text-[#0F172A] hover:bg-[#F5F7FA] transition">
+        <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-[#475569]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+        Email
+      </button>
+    </div>
   );
 }
 
@@ -855,6 +917,9 @@ function DashboardContent() {
   // Slide-over drawer
   const [drawerTender, setDrawerTender] = useState<Tender | null>(null);
 
+  // Pre-flight modal
+  const [preFlightTender, setPreFlightTender] = useState<Tender | null>(null);
+
   // Toast
   const [toast, setToast] = useState({ message: '', visible: false });
   const toastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -914,6 +979,26 @@ function DashboardContent() {
     } else {
       fetchTenders(params.get('category') || '');
     }
+    // Auto-open drawer for shared tender link
+    const openTenderId = params.get('openTender');
+    if (openTenderId) {
+      window.history.replaceState({}, '', '/dashboard');
+      // Wait for tenders to load then find and open the drawer
+      const tryOpen = (attempts = 0) => {
+        setTimeout(() => {
+          setTenders(prev => {
+            const found = prev.find(t => t.id === openTenderId);
+            if (found) {
+              setDrawerTender(found);
+            } else if (attempts < 8) {
+              tryOpen(attempts + 1);
+            }
+            return prev;
+          });
+        }, 600);
+      };
+      tryOpen();
+    }
     import('@/lib/supabase').then(({ supabase }) => {
       supabase.auth.getUser().then(({ data: { user } }) => {
         if (user) supabase.from('profiles')
@@ -966,7 +1051,7 @@ function DashboardContent() {
     finally { setLoading(false); }
   };
 
-  const generateProposal = async (tender: Tender) => {
+  const generateProposal = async (tender: Tender, bidPrice?: string, bidCurrency?: string) => {
     setSelectedTender(tender); setGenerating(true); setProposal(''); setError('');
     setMissingItems([]); setShowMissingModal(false); setMissingQuoteLink(''); setMissingQuoteId('');
     try {
@@ -979,6 +1064,7 @@ function DashboardContent() {
           tenderDetails: tender.title + '\n\n' + tender.description,
           requirements: tender.requirements,
           tenderName: tender.title,
+          bidPrice: bidPrice ? `${bidCurrency || 'RWF'} ${bidPrice}` : undefined,
           // No companyInfo — the API route loads it fresh from the DB
           // (including proposal_length, header template, bio, pricing items)
         }),
@@ -1097,7 +1183,7 @@ function DashboardContent() {
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {/* Input */}
           <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 flex flex-col gap-3" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
             <div>
@@ -1443,7 +1529,7 @@ function DashboardContent() {
                     selected={selectedTender?.id === tender.id}
                     generating={generating && selectedTender?.id === tender.id}
                     hasProposal={!!(selectedTender?.id === tender.id && proposal)}
-                    onGenerate={() => generateProposal(tender)}
+                    onGenerate={() => setPreFlightTender(tender)}
                     onView={() => setDrawerTender(tender)}
                   />
                 ))}
@@ -1461,7 +1547,7 @@ function DashboardContent() {
                         selected={selectedTender?.id === tender.id}
                         generating={generating && selectedTender?.id === tender.id}
                         hasProposal={!!(selectedTender?.id === tender.id && proposal)}
-                        onGenerate={() => generateProposal(tender)}
+                        onGenerate={() => setPreFlightTender(tender)}
                         onView={() => setDrawerTender(tender)}
                       />
                     ))}
@@ -1584,7 +1670,7 @@ function DashboardContent() {
         <TenderDrawer
           tender={drawerTender}
           onClose={() => setDrawerTender(null)}
-          onGenerate={() => { generateProposal(drawerTender); setDrawerTender(null); }}
+          onGenerate={() => { setPreFlightTender(drawerTender); setDrawerTender(null); }}
         />
       )}
 
@@ -1784,6 +1870,19 @@ function DashboardContent() {
       )}
 
       <Toast message={toast.message} visible={toast.visible} />
+
+      {/* Pre-flight modal */}
+      {preFlightTender && (
+        <PreFlightModal
+          tenderTitle={preFlightTender.title}
+          tenderOrg={preFlightTender.organization}
+          onCancel={() => setPreFlightTender(null)}
+          onProceed={(data) => {
+            setPreFlightTender(null);
+            generateProposal(preFlightTender, data.bidPrice, data.currency);
+          }}
+        />
+      )}
     </div>
   );
 }

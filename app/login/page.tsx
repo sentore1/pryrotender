@@ -83,7 +83,9 @@ function AuthForm() {
     if (plan && profile?.subscription_status !== 'active') {
       router.push(`/register?reason=subscription&plan=${plan}`); return;
     }
-    router.push('/dashboard');
+    const refTender = params.get('ref') || localStorage.getItem('pryro_ref_tender') || '';
+    if (refTender) localStorage.removeItem('pryro_ref_tender');
+    router.push(refTender ? `/dashboard?openTender=${refTender}` : '/dashboard');
   };
 
   const handleRegister = async (e: React.FormEvent) => {

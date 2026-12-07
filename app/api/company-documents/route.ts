@@ -32,24 +32,33 @@ function extractToken(request: NextRequest): string | null {
  * Optional ?doc_type=product|certificate|client filter.
  */
 export async function GET(request: NextRequest) {
-  const authToken = extractToken(request);
-  if (!authToken) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  try {
+    const authToken = extractToken(request);
+    if (!authToken) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
-  const client = supabaseWithToken(authToken);
-  const { data: { user } } = await client.auth.getUser();
-  if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    const client = supabaseWithToken(authToken);
+    const { data: { user } } = await client.auth.getUser();
+    if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
-  const docType = request.nextUrl.searchParams.get('doc_type');
-  let query = client
-    .from('company_documents')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false });
-  if (docType) query = query.eq('doc_type', docType);
+    const docType = request.nextUrl.searchParams.get('doc_type');
+    let query = client
+      .from('company_documents')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
+    if (docType) query = query.eq('doc_type', docType);
 
-  const { data, error } = await query;
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  return NextResponse.json({ success: true, documents: data || [] });
+    const { data, error } = await query;
+    if (error) {
+      console.error('company_documents GET error:', error.message);
+      // Table may not exist yet — return empty list gracefully
+      return NextResponse.json({ success: true, documents: [] });
+    }
+    return NextResponse.json({ success: true, documents: data || [] });
+  } catch (err) {
+    console.error('company-documents GET crash:', err);
+    return NextResponse.json({ success: true, documents: [] });
+  }
 }
 
 /**
@@ -97,6 +106,24 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, document: data });
   } catch (err) {
     console.error('company-documents POST error:', err);
+    return NextResponse.json({ success: false, error: 'Server error' }, { status: 500 });
+  }
+}
+
+/** PATCH /api/company-documents — rename a document */
+export async function PATCH(request: NextRequest) {
+  const authToken = extractToken(request);
+  if (!authToken) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  const client = supabaseWithToken(authToken);
+  const { data: { user } } = await client.auth.getUser();
+  if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  try {
+    const { id, name } = await request.json();
+    if (!id || !name?.trim()) return NextResponse.json({ success: false, error: 'Missing id or name' }, { status: 400 });
+    const { error } = await client.from('company_documents').update({ name: name.trim() }).eq('id', id).eq('user_id', user.id);
+    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: true });
+  } catch {
     return NextResponse.json({ success: false, error: 'Server error' }, { status: 500 });
   }
 }

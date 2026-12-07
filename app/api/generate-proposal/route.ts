@@ -127,6 +127,7 @@ export async function POST(request: NextRequest) {
           user_id: userId,
           tender_name: name,
           content: proposal,
+          tender_requirements: requirements || null,
           created_at: new Date().toISOString(),
         });
       } catch (e) {

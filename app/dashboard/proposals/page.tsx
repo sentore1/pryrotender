@@ -632,7 +632,7 @@ ${bodyHtml}
   setTimeout(() => document.body.removeChild(iframe), 2000);
 }
 
-type Proposal = { id: string; tender_name: string; content: string; analysis?: string | null; created_at: string };
+type Proposal = { id: string; tender_name: string; content: string; analysis?: string | null; created_at: string; tender_requirements?: string | null };
 
 // ── Extract contact emails from proposal content ──────────────────────────────
 function hasContactEmail(content: string): boolean {
@@ -643,6 +643,175 @@ function hasContactEmail(content: string): boolean {
     !e.includes('test.com') &&
     !e.endsWith('.png') &&
     !e.endsWith('.jpg')
+  );
+}
+
+// ── Win rate scoring ──────────────────────────────────────────────────────────
+function computeWinRate(content: string, tenderName: string, tenderRequirements?: string | null): {
+  score: number;
+  level: 'high' | 'medium' | 'low';
+  winReasons: string[];
+  riskReasons: string[];
+} {
+  const text = content.toLowerCase();
+  const title = tenderName.toLowerCase();
+  const reqs = (tenderRequirements || '').toLowerCase();
+  let score = 50;
+  const winReasons: string[] = [];
+  const riskReasons: string[] = [];
+
+  // ── Requirement-driven scoring ─────────────────────────────────────
+  // Parse what the tender actually asked for from requirements text
+  const tenderAsksFor = {
+    rdb:   /rdb|registration certif|incorporat/.test(reqs),
+    rra:   /rra|tax clearance|tax certif|attestation.*fisc/.test(reqs),
+    rssb:  /rssb|social security|cotisation/.test(reqs),
+    rppa:  /rppa|umucyo|e-procurement|supplier registr/.test(reqs),
+    completion: /completion certif|certificate.*completion|reference.*project|prior.*experience/.test(reqs),
+    cv:    /cv|curriculum vitae|qualif.*team|personnel|team leader/.test(reqs),
+    bid_security: /bid security|bank guarantee|caution/.test(reqs),
+    insurance: /insurance|assurance/.test(reqs),
+  };
+
+  // Fall back to scanning proposal content if requirements not stored yet
+  const inProposal = {
+    rdb:   /rdb|registration certif/.test(text),
+    rra:   /rra|tax clearance|tax certif/.test(text),
+    rssb:  /rssb|social security/.test(text),
+    rppa:  /rppa|umucyo/.test(text),
+    completion: /completion certif|reference|former client/.test(text),
+    cv:    /cv|curriculum|qualif|personnel/.test(text),
+    bid_security: /bid security|bank guarantee/.test(text),
+    insurance: /insurance/.test(text),
+  };
+
+  // Score each required document against whether it's in the proposal
+  const checks: { key: keyof typeof tenderAsksFor; label: string; points: number }[] = [
+    { key: 'rdb',          label: 'RDB Registration Certificate',      points: 10 },
+    { key: 'rra',          label: 'Tax Clearance Certificate (RRA)',    points: 10 },
+    { key: 'rssb',         label: 'RSSB Social Security Clearance',     points: 8  },
+    { key: 'rppa',         label: 'RPPA/Umucyo Supplier Registration',  points: 6  },
+    { key: 'completion',   label: 'Completion Certificates/References', points: 7  },
+    { key: 'cv',           label: 'Personnel CVs & Qualifications',     points: 6  },
+    { key: 'bid_security', label: 'Bid Security/Bank Guarantee',        points: 5  },
+    { key: 'insurance',    label: 'Insurance Certificate',              points: 4  },
+  ];
+
+  // If requirements text exists, score against tender-specific asks
+  // Otherwise score against what's in the proposal content
+  const hasRequirements = reqs.length > 20;
+
+  for (const { key, label, points } of checks) {
+    const tenderNeeds  = hasRequirements ? tenderAsksFor[key] : true; // if no reqs, assume all standard
+    const proposalHas  = inProposal[key];
+
+    if (tenderNeeds) {
+      if (proposalHas) {
+        score += points;
+        winReasons.push(`${label} addressed`);
+      } else {
+        score -= Math.round(points * 0.6);
+        riskReasons.push(`${label} required but not found in proposal`);
+      }
+    }
+  }
+
+  // ── Content quality scoring ────────────────────────────────────────
+  const wordCount = content.split(/\s+/).length;
+  if (wordCount > 1000)      { score += 7;  winReasons.push('Detailed, comprehensive proposal'); }
+  else if (wordCount > 500)  { score += 3;  winReasons.push('Adequate proposal length'); }
+  else                       { score -= 8;  riskReasons.push('Proposal too short — add more detail'); }
+
+  if (/total.*rwf|rwf.*total|financial schedule|budget|bid price/.test(text)) {
+    score += 5; winReasons.push('Financial schedule included');
+  } else {
+    riskReasons.push('No clear financial breakdown found');
+  }
+
+  // ── Sector fit ────────────────────────────────────────────────────
+  const isGov = /ministry|government|district|rwanda|public sector/.test(title);
+  if (isGov && inProposal.rppa) {
+    score += 4; winReasons.push('Strong public sector alignment');
+  }
+
+  // ── Clamp ────────────────────────────────────────────────────────
+  score = Math.min(97, Math.max(28, score));
+
+  const level: 'high' | 'medium' | 'low' =
+    score >= 75 ? 'high' : score >= 52 ? 'medium' : 'low';
+
+  return { score, level, winReasons, riskReasons };
+}
+
+function WinRatePanel({ proposal }: { proposal: Proposal }) {
+  const [open, setOpen] = useState(false);
+  const { score, level, winReasons, riskReasons } = computeWinRate(
+    proposal.content,
+    proposal.tender_name,
+    proposal.tender_requirements
+  );
+
+  const color = level === 'high' ? '#10B981' : level === 'medium' ? '#F59E0B' : '#EF4444';
+  const bg    = level === 'high' ? 'bg-emerald-50' : level === 'medium' ? 'bg-amber-50' : 'bg-red-50';
+  const text  = level === 'high' ? 'text-emerald-700' : level === 'medium' ? 'text-amber-700' : 'text-red-700';
+  const label = level === 'high' ? 'Strong' : level === 'medium' ? 'Moderate' : 'Weak';
+
+  return (
+    <div className="mt-2.5">
+      {/* Badge */}
+      <button
+        onClick={() => setOpen(v => !v)}
+        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl ${bg} ${text} text-[12px] font-semibold transition hover:opacity-80`}
+      >
+        {/* Circular progress ring */}
+        <svg width="20" height="20" viewBox="0 0 20 20" className="shrink-0">
+          <circle cx="10" cy="10" r="8" fill="none" stroke="#E2E8F0" strokeWidth="2.5"/>
+          <circle cx="10" cy="10" r="8" fill="none" stroke={color} strokeWidth="2.5"
+            strokeDasharray={`${(score / 100) * 50.3} 50.3`}
+            strokeLinecap="round"
+            transform="rotate(-90 10 10)"
+          />
+          <text x="10" y="13.5" textAnchor="middle" fontSize="6" fontWeight="bold" fill={color}>{score}</text>
+        </svg>
+        {score}% Win Rate · {label}
+        <svg xmlns="http://www.w3.org/2000/svg" className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+
+      {/* Expandable reasons */}
+      {open && (
+        <div className="mt-2 p-3.5 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] space-y-3 animate-bento-in">
+          {winReasons.length > 0 && (
+            <div>
+              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-600 mb-1.5">Why you might win</p>
+              <ul className="space-y-1">
+                {winReasons.map((r, i) => (
+                  <li key={i} className="flex items-center gap-2 text-[12px] text-[#0F172A]">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                    {r}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {riskReasons.length > 0 && (
+            <div>
+              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-red-500 mb-1.5">Risks & gaps</p>
+              <ul className="space-y-1">
+                {riskReasons.map((r, i) => (
+                  <li key={i} className="flex items-center gap-2 text-[12px] text-[#0F172A]">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-red-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    {r}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-[11px] text-[#94A3B8]">Score based on compliance, content depth, financial detail, and sector fit.</p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -693,7 +862,7 @@ export default function ProposalsPage() {
 
       const { data, error } = await supabase
         .from('proposals')
-        .select('id,tender_name,content,analysis,created_at')
+        .select('id,tender_name,content,analysis,created_at,tender_requirements')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
 
@@ -743,13 +912,15 @@ export default function ProposalsPage() {
               </div>
             )}
             {proposals.map(p => (
-              <div key={p.id} className="bg-white shadow-[0_2px_12px_rgba(0,0,0,0.10)] rounded-[4px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:shadow-[0_4px_20px_rgba(0,0,0,0.15)] transition">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-gray-800 truncate">{p.tender_name}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    {new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                  </p>
-                </div>
+              <div key={p.id} className="bg-white shadow-[0_2px_12px_rgba(0,0,0,0.10)] rounded-[4px] p-4 flex flex-col gap-3 hover:shadow-[0_4px_20px_rgba(0,0,0,0.15)] transition">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-gray-800 truncate">{p.tender_name}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      {new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                    <WinRatePanel proposal={p} />
+                  </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
                   <button onClick={() => setSelected(p)}
                     className="text-xs px-3 py-1.5 text-gray-800 font-semibold rounded hover:bg-gray-100 border border-gray-200">
@@ -783,6 +954,7 @@ export default function ProposalsPage() {
                     ✕
                   </button>
                 </div>
+                </div>{/* end sm:flex-row */}
               </div>
             ))}
           </div>
@@ -797,6 +969,7 @@ export default function ProposalsPage() {
                 <p className="text-xs text-gray-400">
                   {new Date(selected.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </p>
+                <WinRatePanel proposal={selected} />
               </div>              <div className="flex flex-wrap gap-2">
                 {selected.analysis && (
                   <button onClick={() => regenerate(selected)} disabled={regenerating === selected.id}
