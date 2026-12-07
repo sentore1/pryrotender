@@ -133,18 +133,23 @@ function RegisterForm() {
   });
 
   // If user arrives with reason=subscription but already has an active plan
-  // (e.g. free trial), redirect them straight to the dashboard
+  // (e.g. free trial), redirect them straight to the dashboard.
+  // If they're inactive (expired), store the status so we can show
+  // the right message. If they're not logged in at all, do nothing.
   useEffect(() => {
     if (reason !== 'subscription') return;
     supabase.auth.getUser().then(async ({ data }) => {
-      if (!data.user) return;
+      if (!data.user) return; // not logged in — new visitor, no message needed
       const { data: profile } = await supabase
         .from('profiles')
         .select('subscription_status')
         .eq('id', data.user.id)
         .single();
-      if (profile?.subscription_status === 'active') {
+      if (!profile) return;
+      if (profile.subscription_status === 'active') {
         router.replace('/dashboard');
+      } else {
+        setExistingSubStatus(profile.subscription_status); // 'inactive'
       }
     });
   }, []);
@@ -163,6 +168,9 @@ function RegisterForm() {
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState('');
   const [subscriptionId, setSubscriptionId] = useState('');
+  // Track logged-in user's subscription status so we know whether to show
+  // the "trial ended" message or nothing (for brand-new visitors)
+  const [existingSubStatus, setExistingSubStatus] = useState<string | null>(null);
 
   // MoMo settings loaded from DB
   const [momoEnabled, setMomoEnabled] = useState(true);
@@ -467,7 +475,7 @@ function RegisterForm() {
             <h1 className="text-lg font-bold text-gray-900 mt-3">Choose your plan</h1>
           </div>
 
-          {reason === 'subscription' && (
+          {reason === 'subscription' && existingSubStatus === 'inactive' && (
             <p className="text-sm text-amber-600 font-medium text-center">
               Your trial or subscription has ended. Choose a plan to continue.
             </p>
