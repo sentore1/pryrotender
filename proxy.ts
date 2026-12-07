@@ -83,8 +83,11 @@ export async function proxy(req: NextRequest) {
         return NextResponse.redirect(new URL('/dashboard', req.url));
       }
 
-      // Dashboard: must have active subscription (admins bypass)
-      if (isDashboard && profile?.role !== 'admin' && profile?.subscription_status !== 'active') {
+      // Dashboard: must have active subscription (admins bypass).
+      // Allow through if profile doesn't exist yet (new user — ensureProfile()
+      // in the callback will create it with a free trial on the next request).
+      // null profile = brand new Google/OAuth user mid-flow, give them a pass.
+      if (isDashboard && profile !== null && profile?.role !== 'admin' && profile?.subscription_status !== 'active') {
         const registerUrl = new URL('/register', req.url);
         registerUrl.searchParams.set('reason', 'subscription');
         return NextResponse.redirect(registerUrl);
