@@ -2,18 +2,182 @@
 import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Tender } from '@/lib/scraper';
-import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, HeadingLevel, WidthType } from 'docx';
+import { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType } from 'docx';
 import { saveAs } from 'file-saver';
 
-// -- Markdown ? DOCX ----------------------------------------------------------
+// ─── DOCX image helpers ───────────────────────────────────────────────────────
+const TNR = 'Times New Roman';
+const BODY_SIZE = 22;
+const H2_SIZE = 26;
+const H3_SIZE = 24;
+const BLACK = '000000';
+
+function detectImgType(buf: ArrayBuffer): 'png' | 'jpg' | 'gif' {
+  const b = new Uint8Array(buf.slice(0, 4));
+  if (b[0] === 0x89 && b[1] === 0x50) return 'png';
+  if (b[0] === 0xFF && b[1] === 0xD8) return 'jpg';
+  return 'png';
+}
+async function getImgDims(buf: ArrayBuffer) {
+  return new Promise<{ width: number; height: number } | null>(resolve => {
+    try {
+      const url = URL.createObjectURL(new Blob([buf]));
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve({ width: img.naturalWidth, height: img.naturalHeight }); };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    } catch { resolve(null); }
+  });
+}
+function scaleFit(w: number, h: number, mW: number, mH: number) {
+  const r = Math.min(mW / w, mH / h);
+  return { width: Math.round(w * r), height: Math.round(h * r) };
+}
+async function fetchBuf(url: string) {
+  try { const r = await fetch(url); return r.ok ? r.arrayBuffer() : null; } catch { return null; }
+}
+function hexDocx(hex: string) { return hex.replace('#', '').toUpperCase().padEnd(6, '0').slice(0, 6); }
+
+async function buildHeader(hp: {
+  logoUrl: string; companyName: string; companyAddress: string; companyPhone: string;
+  companyEmail: string; companyWebsite: string; refNumber: string;
+  headerTemplate: string; headerAccentColor: string; headerImageUrl: string; headerText: string;
+}): Promise<(Paragraph | Table)[]> {
+  const out: (Paragraph | Table)[] = [];
+  const tpl = hp.headerTemplate || 'none';
+  const accent = hexDocx(hp.headerAccentColor || '#1e40af');
+  const isBanner = ['blue-banner', 'green-banner', 'red-banner', 'dark-banner'].includes(tpl);
+
+  if (isBanner) {
+    const cells: TableCell[] = [];
+    if (hp.logoUrl) {
+      const buf = await fetchBuf(hp.logoUrl);
+      if (buf) {
+        const imgType = detectImgType(buf);
+        const nat = await getImgDims(buf);
+        const { width, height } = nat ? scaleFit(nat.width, nat.height, 100, 55) : { width: 80, height: 45 };
+        cells.push(new TableCell({
+          width: { size: 20, type: WidthType.PERCENTAGE },
+          shading: { type: ShadingType.CLEAR, color: 'auto', fill: accent },
+          borders: { top: { style: BorderStyle.NONE, size: 0, color: 'auto' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'auto' }, left: { style: BorderStyle.NONE, size: 0, color: 'auto' }, right: { style: BorderStyle.NONE, size: 0, color: 'auto' } },
+          children: [new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: 60, after: 60 } })],
+        }));
+      }
+    }
+    const infoLines = [hp.companyName, hp.companyAddress, [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '), hp.companyWebsite, hp.refNumber ? `Ref: ${hp.refNumber}` : '', `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`].filter(Boolean);
+    cells.push(new TableCell({
+      width: { size: cells.length ? 80 : 100, type: WidthType.PERCENTAGE },
+      shading: { type: ShadingType.CLEAR, color: 'auto', fill: accent },
+      borders: { top: { style: BorderStyle.NONE, size: 0, color: 'auto' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'auto' }, left: { style: BorderStyle.NONE, size: 0, color: 'auto' }, right: { style: BorderStyle.NONE, size: 0, color: 'auto' } },
+      children: infoLines.map((line, idx) => new Paragraph({ children: [new TextRun({ text: line, size: idx === 0 ? 24 : 18, bold: idx === 0, color: 'FFFFFF', font: TNR })], spacing: { before: idx === 0 ? 80 : 0, after: idx === infoLines.length - 1 ? 80 : 20 } })),
+    }));
+    out.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [new TableRow({ children: cells })] }));
+    out.push(new Paragraph({ text: '', spacing: { after: 60 } }));
+    if (hp.headerText) out.push(new Paragraph({ alignment: AlignmentType.CENTER, shading: { type: ShadingType.CLEAR, color: 'auto', fill: accent }, children: [new TextRun({ text: hp.headerText, size: 20, bold: true, color: 'FFFFFF', font: TNR })], spacing: { after: 160 } }));
+    return out;
+  }
+
+  if (tpl === 'minimal-line') {
+    if (hp.logoUrl) {
+      const buf = await fetchBuf(hp.logoUrl);
+      if (buf) {
+        const imgType = detectImgType(buf);
+        const nat = await getImgDims(buf);
+        const { width, height } = nat ? scaleFit(nat.width, nat.height, 180, 70) : { width: 160, height: 55 };
+        out.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { after: 80 } }));
+      }
+    }
+    [hp.companyName, hp.companyAddress, [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '), hp.companyWebsite, hp.refNumber ? `Ref: ${hp.refNumber}` : '', `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`].filter(Boolean).forEach((line, idx) => out.push(new Paragraph({ children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })], spacing: { after: 30 } })));
+    out.push(new Paragraph({ border: { bottom: { style: 'single', size: 12, color: accent, space: 4 } }, text: '', spacing: { before: 80, after: 80 } }));
+    if (hp.headerText) out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: hp.headerText, size: 20, bold: true, color: accent, font: TNR })], spacing: { after: 160 } }));
+    return out;
+  }
+
+  if (tpl === 'custom' && hp.headerImageUrl) {
+    const buf = await fetchBuf(hp.headerImageUrl);
+    if (buf) {
+      const imgType = detectImgType(buf);
+      const nat = await getImgDims(buf);
+      const { width, height } = nat ? scaleFit(nat.width, nat.height, 600, 130) : { width: 600, height: 100 };
+      out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { after: 120 } }));
+    }
+  }
+
+  // none / fallback — logo + plain company info
+  if (hp.logoUrl && tpl !== 'custom') {
+    const buf = await fetchBuf(hp.logoUrl);
+    if (buf) {
+      const imgType = detectImgType(buf);
+      const nat = await getImgDims(buf);
+      const { width, height } = nat ? scaleFit(nat.width, nat.height, 200, 80) : { width: 160, height: 60 };
+      out.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { after: 120 } }));
+    }
+  }
+  [hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite, hp.refNumber ? `Ref: ${hp.refNumber}` : '', `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`].filter(Boolean).forEach((line, idx) => out.push(new Paragraph({ children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })], spacing: { after: 40 } })));
+  if (hp.headerText) out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: hp.headerText, size: 22, bold: true, color: BLACK, font: TNR })], spacing: { before: 120, after: 120 }, border: { bottom: { style: 'single', size: 6, color: '999999', space: 4 } } }));
+  return out;
+}
+
+function boldParas(line: string): TextRun[] {
+  const parts = line.split(/(\*\*[^*]+\*\*)/g);
+  return parts.filter(p => p).flatMap(p =>
+    p.startsWith('**') && p.endsWith('**') && p.length > 4
+      ? [new TextRun({ text: p.slice(2, -2), bold: true, size: BODY_SIZE, color: BLACK, font: TNR })]
+      : [new TextRun({ text: p.replace(/\*/g, ''), size: BODY_SIZE, color: BLACK, font: TNR })]
+  );
+}
+
+// -- Markdown → DOCX ----------------------------------------------------------
 async function downloadDocx(markdown: string, title: string) {
-  const lines = markdown.split('\n');
+  // Fetch full profile including logo + template settings
+  const { supabase: sb } = await import('@/lib/supabase');
+  const { data: { user } } = await sb.auth.getUser();
+  let p: any = null;
+  if (user) {
+    const { data, error } = await sb.from('profiles')
+      .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_template,proposal_header_accent_color,proposal_header_image_url,proposal_header_text,proposal_footer_text')
+      .eq('id', user.id).single();
+    if (data) p = data;
+    else if (error && /column/i.test(error.message || '')) {
+      const { data: basic } = await sb.from('profiles')
+        .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix')
+        .eq('id', user.id).single();
+      p = basic || null;
+    }
+  }
+
+  const logoUrl            = p?.logo_url || '';
+  const sigUrl             = p?.signature_url || '';
+  const companyName        = p?.company_name || '';
+  const companyAddress     = p?.company_address || '';
+  const companyPhone       = p?.company_phone || '';
+  const companyEmail       = p?.company_email || '';
+  const companyWebsite     = p?.company_website || '';
+  const headerTemplate     = p?.proposal_header_template || 'none';
+  const headerAccentColor  = p?.proposal_header_accent_color || '#1e40af';
+  const headerImageUrl     = p?.proposal_header_image_url || '';
+  const headerText         = p?.proposal_header_text || '';
+  const footerText         = p?.proposal_footer_text || '';
+  const refNumber          = p?.company_ref_prefix
+    ? `${p.company_ref_prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`
+    : '';
+
   const children: (Paragraph | Table)[] = [];
+
+  // ── Header (uses template) ───────────────────────────────────
+  const hdr = await buildHeader({ logoUrl, companyName, companyAddress, companyPhone, companyEmail, companyWebsite, refNumber, headerTemplate, headerAccentColor, headerImageUrl, headerText });
+  children.push(...hdr);
+  children.push(new Paragraph({ text: '', spacing: { after: 240 } }));
+
+  // ── Body ─────────────────────────────────────────────────────
+  const lines = markdown.split('\n');
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
+
+    // Table
     if (line.trim().startsWith('|') && lines[i + 1]?.trim().startsWith('|---')) {
-      const headers = line.trim().split('|').filter(Boolean).map(s => s.trim());
+      const hdrs = line.trim().split('|').filter(Boolean).map(s => s.trim());
       const rows: string[][] = [];
       i += 2;
       while (i < lines.length && lines[i].trim().startsWith('|')) {
@@ -23,41 +187,51 @@ async function downloadDocx(markdown: string, title: string) {
       children.push(new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
         rows: [
-          new TableRow({ tableHeader: true, children: headers.map(h => new TableCell({ shading: { fill: 'FFFFFF' }, children: [new Paragraph({ children: [new TextRun({ text: h.replace(/\*\*/g, '').replace(/\*/g, ''), bold: true, color: '000000', size: 20, font: 'Times New Roman' })] })] })) }),
-          ...rows.map(row => new TableRow({ children: row.map(cell => new TableCell({ shading: { fill: 'FFFFFF' }, children: [new Paragraph({ children: [new TextRun({ text: cell.replace(/\*\*/g, '').replace(/\*/g, ''), size: 20, color: '000000', font: 'Times New Roman' })] })] })) })),
+          new TableRow({ tableHeader: true, children: hdrs.map(h => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'D9D9D9' }, children: [new Paragraph({ children: [new TextRun({ text: h.replace(/\*\*/g, '').replace(/\*/g, ''), bold: true, color: BLACK, size: 20, font: TNR })] })] })) }),
+          ...rows.map(row => new TableRow({ children: row.map(cell => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' }, children: [new Paragraph({ children: [new TextRun({ text: cell.replace(/\*\*/g, '').replace(/\*/g, ''), size: 20, color: BLACK, font: TNR })] })] })) })),
         ],
       }));
       children.push(new Paragraph({ text: '' }));
       continue;
     }
-    if (line.startsWith('## ')) { children.push(new Paragraph({ text: line.replace(/^## /, '').replace(/\*\*/g, ''), heading: HeadingLevel.HEADING_2, spacing: { before: 300, after: 100 } })); }
-    else if (line.startsWith('### ')) { children.push(new Paragraph({ text: line.replace(/^### /, '').replace(/\*\*/g, ''), heading: HeadingLevel.HEADING_3, spacing: { before: 200, after: 80 } })); }
-    else if (line.startsWith('# ')) { children.push(new Paragraph({ text: line.replace(/^# /, '').replace(/\*\*/g, ''), heading: HeadingLevel.HEADING_1, spacing: { before: 400, after: 200 } })); }
-    else if (line.trim() === '') { children.push(new Paragraph({ text: '' })); }
+
+    if (line.startsWith('## '))       { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(3).replace(/\*\*/g, '').trim(), bold: true, size: H2_SIZE, color: BLACK, font: TNR })], spacing: { before: 320, after: 120 } })); }
+    else if (line.startsWith('### ')) { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(4).replace(/\*\*/g, '').trim(), bold: true, size: H3_SIZE, color: BLACK, font: TNR })], spacing: { before: 200, after: 80 } })); }
+    else if (line.startsWith('# '))  { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(2).replace(/\*\*/g, '').trim(), bold: true, size: 28, color: BLACK, font: TNR })], spacing: { before: 400, after: 160 } })); }
+    else if (/^[-*]{3,}$/.test(line.trim())) { children.push(new Paragraph({ text: '', spacing: { after: 80 } })); }
+    else if (line.trim() === '')     { children.push(new Paragraph({ text: '', spacing: { after: 60 } })); }
     else {
-      const isBullet = line.trim().startsWith('- ') || line.trim().startsWith('* ');
-      const rawText = isBullet ? line.trim().slice(2) : line;
-      const parts = rawText.split(/(\*\*[^*]+\*\*)/g);
-      const runs = parts.filter(p => p !== '').map(p =>
-        p.startsWith('**') && p.endsWith('**')
-          ? new TextRun({ text: p.slice(2, -2), bold: true, size: 22, font: 'Times New Roman' })
-          : new TextRun({ text: p.replace(/\*\*/g, '').replace(/\*/g, ''), size: 22, font: 'Times New Roman' })
-      );
-      children.push(new Paragraph({ bullet: isBullet ? { level: 0 } : undefined, children: runs }));
+      const bm = line.match(/^[*-]\s+(.+)/);
+      if (bm) children.push(new Paragraph({ bullet: { level: 0 }, children: boldParas(bm[1]), spacing: { after: 60 } }));
+      else    children.push(new Paragraph({ children: boldParas(line), spacing: { after: 80 } }));
     }
     i++;
   }
+
+  // ── Footer ───────────────────────────────────────────────────
+  children.push(new Paragraph({ text: '', spacing: { before: 480 } }));
+  if (companyName) children.push(new Paragraph({ children: [new TextRun({ text: companyName, bold: true, size: BODY_SIZE, color: BLACK, font: TNR })], spacing: { after: 40 } }));
+  children.push(new Paragraph({ children: [new TextRun({ text: 'Authorized Signatory', size: 20, color: BLACK, font: TNR })], spacing: { after: 120 } }));
+  if (sigUrl) {
+    const buf = await fetchBuf(sigUrl);
+    if (buf) {
+      const imgType = detectImgType(buf);
+      const nat = await getImgDims(buf);
+      const { width, height } = nat ? scaleFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
+      children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: 60 } }));
+    }
+  }
+  if (footerText) {
+    for (const ftLine of footerText.split('\n').filter((l: string) => l.trim())) {
+      children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: ftLine.trim(), size: 18, color: '555555', font: TNR, italics: true })], spacing: { before: 240, after: 40 }, border: { top: { style: 'single', size: 6, color: '999999', space: 4 } } }));
+    }
+  }
+
   const doc = new Document({
-    styles: {
-      paragraphStyles: [
-        { id: 'Heading2', name: 'Heading 2', run: { color: '000000', bold: true, size: 28, font: 'Times New Roman' } },
-        { id: 'Heading3', name: 'Heading 3', run: { color: '000000', bold: true, size: 24, font: 'Times New Roman' } },
-      ],
-    },
+    styles: { default: { document: { run: { font: TNR, size: BODY_SIZE, color: BLACK } } } },
     sections: [{ children }],
   });
-  const blob = await Packer.toBlob(doc);
-  saveAs(blob, `${title.slice(0, 60).replace(/[^a-z0-9]/gi, '_')}_proposal.docx`);
+  saveAs(await Packer.toBlob(doc), `${title.slice(0, 60).replace(/[^a-z0-9]/gi, '_')}_proposal.docx`);
 }
 
 // -- Clean markdown line -------------------------------------------------------
@@ -658,6 +832,9 @@ function DashboardContent() {
     company_name?: string; company_address?: string; company_email?: string; company_bio?: string;
     required_documents?: string[]; former_clients?: { name: string; project: string }[];
     company_phone?: string; company_website?: string; company_ref_prefix?: string;
+    logo_url?: string; signature_url?: string; proposal_length?: string;
+    proposal_header_template?: string; proposal_header_accent_color?: string;
+    proposal_header_image_url?: string; proposal_header_text?: string; proposal_footer_text?: string;
   } | null>(null);
   const [customMode, setCustomMode] = useState(false);
   const [customText, setCustomText] = useState('');
@@ -740,7 +917,7 @@ function DashboardContent() {
     import('@/lib/supabase').then(({ supabase }) => {
       supabase.auth.getUser().then(({ data: { user } }) => {
         if (user) supabase.from('profiles')
-          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients')
+          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,proposal_length,proposal_header_template,proposal_header_accent_color,proposal_header_image_url,proposal_header_text,proposal_footer_text')
           .eq('id', user.id).single()
           .then(({ data }) => { if (data) setProfile(data); });
         // Load unread submitted quotes for bell
@@ -802,12 +979,8 @@ function DashboardContent() {
           tenderDetails: tender.title + '\n\n' + tender.description,
           requirements: tender.requirements,
           tenderName: tender.title,
-          companyInfo: profile ? {
-            name: profile.company_name, address: profile.company_address, phone: profile.company_phone,
-            email: profile.company_email, website: profile.company_website,
-            refNumber: profile.company_ref_prefix ? `${profile.company_ref_prefix}-${new Date().getFullYear()}-001` : undefined,
-            bio: profile.company_bio, requiredDocuments: profile.required_documents, formerClients: profile.former_clients,
-          } : undefined,
+          // No companyInfo — the API route loads it fresh from the DB
+          // (including proposal_length, header template, bio, pricing items)
         }),
       });
       const data = await res.json();
