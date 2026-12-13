@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { generateProposal, extractMissingItems } from '@/lib/groq';
+import { generateProposal, extractMissingItems, filterRequiredDocuments } from '@/lib/groq';
 import { loadCatalogueWithMargins, loadCompanyDocuments } from '@/lib/pricing-context';
 
 function supabaseWithToken(token: string) {
@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
           if (!companyInfo) {
             const { data: profile } = await client
               .from('profiles')
-              .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients')
+              .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,signature_url,stamp_url,proposal_detail_level,include_cover_page,include_presentation_page,include_bid_submission_form,include_bidder_info_form,include_company_profile,smart_document_filtering,year_established,rdb_number,tin_number,organization_type,owner_name,owner_title')
               .eq('id', user.id)
               .single();
 
@@ -79,6 +79,15 @@ export async function POST(request: NextRequest) {
                 loadCatalogueWithMargins(client, user.id),
                 loadCompanyDocuments(client, user.id),
               ]);
+
+              // Apply smart document filtering if enabled
+              const smartFiltering = profile.smart_document_filtering ?? true;
+              const filteredDocs = await filterRequiredDocuments(
+                tenderDetails,
+                requirements,
+                companyDocs,
+                smartFiltering
+              );
 
               enrichedCompanyInfo = {
                 name: profile.company_name,
@@ -93,7 +102,22 @@ export async function POST(request: NextRequest) {
                 requiredDocuments: profile.required_documents,
                 formerClients: profile.former_clients,
                 pricingItems: priceItems,
-                documents: companyDocs,
+                documents: filteredDocs, // Use filtered documents instead of all documents
+                signatureUrl: profile.signature_url,
+                stampUrl: profile.stamp_url,
+                proposalDetailLevel: profile.proposal_detail_level,
+                includeCoverPage: profile.include_cover_page,
+                includePresentationPage: profile.include_presentation_page,
+                includeBidSubmissionForm: profile.include_bid_submission_form,
+                includeBidderInfoForm: profile.include_bidder_info_form,
+                includeCompanyProfile: profile.include_company_profile,
+                smartDocumentFiltering: smartFiltering,
+                yearEstablished: profile.year_established,
+                rdbNumber: profile.rdb_number,
+                tinNumber: profile.tin_number,
+                organizationType: profile.organization_type,
+                ownerName: profile.owner_name,
+                ownerTitle: profile.owner_title,
               };
             }
           }

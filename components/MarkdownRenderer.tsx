@@ -1,7 +1,9 @@
 'use client';
 
 export function MarkdownRenderer({ content }: { content: string }) {
-  const lines = content.split('\n');
+  // Remove PAGE_BREAK markers from display
+  const cleanContent = content.replace(/---PAGE_BREAK---/g, '');
+  const lines = cleanContent.split('\n');
   const elements: React.ReactNode[] = [];
   let i = 0, k = 0;
 
@@ -21,8 +23,32 @@ export function MarkdownRenderer({ content }: { content: string }) {
 
   while (i < lines.length) {
     const line = lines[i];
-    if (line.trim().startsWith('|') && lines[i + 1]?.trim().startsWith('|---')) {
-      const headers = line.trim().split('|').filter(Boolean).map(s => s.trim());
+    const trimmed = line.trim();
+    
+    // Handle image markdown - render actual images
+    if (trimmed.match(/^!\[.*\]\(.+\)$/)) {
+      const match = trimmed.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+      if (match) {
+        const [, alt, src] = match;
+        elements.push(
+          <img 
+            key={k++} 
+            src={src} 
+            alt={alt} 
+            className="max-w-[200px] max-h-[100px] object-contain my-2"
+            onError={(e) => {
+              // Fallback if image fails to load
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+        );
+      }
+      i++;
+      continue;
+    }
+    
+    if (trimmed.startsWith('|') && lines[i + 1]?.trim().startsWith('|---')) {
+      const headers = trimmed.split('|').filter(Boolean).map(s => s.trim());
       const rows: string[][] = [];
       i += 2;
       while (i < lines.length && lines[i].trim().startsWith('|')) {
@@ -41,8 +67,8 @@ export function MarkdownRenderer({ content }: { content: string }) {
     }
     if (line.startsWith('## ')) elements.push(<h2 key={k++} className="text-base font-bold text-gray-900 mt-5 mb-2">{line.slice(3)}</h2>);
     else if (line.startsWith('### ')) elements.push(<h3 key={k++} className="text-sm font-bold text-gray-800 mt-3 mb-1">{line.slice(4)}</h3>);
-    else if (line.trim().startsWith('- ')) elements.push(<li key={k++} className="ml-4 text-gray-700 list-disc text-sm">{renderInline(line.trim().slice(2))}</li>);
-    else if (line.trim() === '') elements.push(<div key={k++} className="h-1" />);
+    else if (trimmed.startsWith('- ')) elements.push(<li key={k++} className="ml-4 text-gray-700 list-disc text-sm">{renderInline(trimmed.slice(2))}</li>);
+    else if (trimmed === '') elements.push(<div key={k++} className="h-1" />);
     else elements.push(<p key={k++} className="text-sm text-gray-700 leading-relaxed">{renderInline(line)}</p>);
     i++;
   }

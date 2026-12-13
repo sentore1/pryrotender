@@ -44,9 +44,16 @@ function scaleToFit(w: number, h: number, maxW: number, maxH: number) {
 
 async function urlToBuffer(url: string): Promise<ArrayBuffer | null> {
   try {
-    const res = await fetch(url);
-    return res.ok ? res.arrayBuffer() : null;
-  } catch { return null; }
+    const res = await fetch(url, { mode: 'cors' });
+    if (!res.ok) {
+      console.error(`Failed to fetch image: ${url}, status: ${res.status}`);
+      return null;
+    }
+    return await res.arrayBuffer();
+  } catch (error) {
+    console.error(`Error fetching image from ${url}:`, error);
+    return null;
+  }
 }
 
 function stripAllMd(text: string): string {
@@ -270,8 +277,11 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
 }
 
 async function downloadDocx(content: string, filename: string) {
+  console.log('Starting DOCX generation...');
+  console.log('Content length:', content.length);
+  
   const { data: { user } } = await supabase.auth.getUser();
-  let logoUrl = '', sigUrl = '', companyName = '', companyAddress = '',
+  let logoUrl = '', sigUrl = '', stampUrl = '', companyName = '', companyAddress = '',
       companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '',
       headerImageUrl = '', headerText = '', footerText = '',
       headerTemplate = 'none', headerAccentColor = '#1e40af';
@@ -281,7 +291,7 @@ async function downloadDocx(content: string, filename: string) {
     {
       const { data, error } = await supabase
         .from('profiles')
-        .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text,proposal_header_template,proposal_header_accent_color')
+        .select('logo_url,signature_url,stamp_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text,proposal_header_template,proposal_header_accent_color')
         .eq('id', user.id)
         .single();
       if (data) p = data;
@@ -297,6 +307,7 @@ async function downloadDocx(content: string, filename: string) {
     if (p) {
       logoUrl            = p.logo_url        || '';
       sigUrl             = p.signature_url   || '';
+      stampUrl           = p.stamp_url       || '';
       companyName        = p.company_name    || '';
       companyAddress     = p.company_address || '';
       companyPhone       = p.company_phone   || '';
@@ -326,55 +337,156 @@ async function downloadDocx(content: string, filename: string) {
   children.push(new Paragraph({ text: '', spacing: { after: 240 } }));
 
   // ── Body ─────────────────────────────────────────────────────
-  const lines = content.split('\n');
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
+  // Split by page breaks first, then process each page
+  const pages = content.split('---PAGE_BREAK---');
+  
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
+    const pageContent = pages[pageIdx].trim();
+    const lines = pageContent.split('\n');
+    let i = 0;
+    
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
 
-    if (isTableRow(line)) {
-      const tbl: string[] = [];
-      while (i < lines.length && (isTableRow(lines[i]) || isSepRow(lines[i]))) { tbl.push(lines[i]); i++; }
-      if (tbl.filter(l => !isSepRow(l)).length > 0) {
-        children.push(buildTable(tbl));
-        children.push(new Paragraph({ text: '', spacing: { after: 120 } }));
+      // Skip empty lines at the start
+      if (!trimmed && i === 0) {
+        i++;
+        continue;
       }
-      continue;
-    }
 
-    if (line.startsWith('## ')) {
-      children.push(new Paragraph({
-        children: [new TextRun({ text: stripAllMd(line.slice(3).trim()), bold: true, size: H2_SIZE, color: BLACK, font: TNR })],
-        spacing: { before: 320, after: 120 },
+      // Handle image markdown ![alt](url) - check for consecutive images to stack them
+      if (trimmed.match(/^!\[.*\]\(.+\)$/)) {
+        console.log('Found image markdown:', trimmed);
+        
+        // Collect all consecutive image lines
+        const imageLines: string[] = [line];
+        let j = i + 1;
+        while (j < lines.length && lines[j].trim().match(/^!\[.*\]\(.+\)$/)) {
+          imageLines.push(lines[j]);
+          j++;
+        }
+        
+        console.log(`Found ${imageLines.length} consecutive image(s) to process`);
+        
+        // Process all images and stack them vertically in separate paragraphs
+        let successfulImages = 0;
+        for (const imgLine of imageLines) {
+          const match = imgLine.trim().match(/!\[([^\]]*)\]\(([^)]+)\)/);
+          if (match) {
+            const [, alt, imgUrl] = match;
+            console.log(`Processing image: ${alt || 'Untitled'} from ${imgUrl}`);
+            try {
+              const buf = await urlToBuffer(imgUrl);
+              if (buf) {
+                console.log(`Image loaded successfully, size: ${buf.byteLength} bytes`);
+                const imgType = detectImageType(buf);
+                const nat = await getImageDimensions(buf);
+                const { width, height } = nat ? scaleToFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
+                children.push(new Paragraph({
+                  alignment: AlignmentType.LEFT,
+                  children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
+                  spacing: { after: successfulImages < imageLines.length - 1 ? 20 : 60 },
+                }));
+                successfulImages++;
+                console.log(`Image ${successfulImages} added to document`);
+              } else {
+                console.warn(`Failed to load image buffer for: ${imgUrl}`);
+              }
+            } catch (err) {
+              console.error(`Exception loading image ${imgUrl}:`, err);
+            }
+          }
+        }
+        
+        // If NO images loaded successfully, add a placeholder text
+        if (successfulImages === 0) {
+          console.warn('No images loaded, adding placeholder text');
+          children.push(new Paragraph({
+            children: [new TextRun({ text: '[Signature and Company Stamp]', size: 20, color: '999999', font: TNR, italics: true })],
+            spacing: { after: 60 },
+          }));
+        }
+        
+        i = j; // Skip all processed image lines
+        continue;
+      }
+
+      if (isTableRow(line)) {
+        const tbl: string[] = [];
+        while (i < lines.length && (isTableRow(lines[i]) || isSepRow(lines[i]))) { tbl.push(lines[i]); i++; }
+        if (tbl.filter(l => !isSepRow(l)).length > 0) {
+          children.push(buildTable(tbl));
+          children.push(new Paragraph({ text: '', spacing: { after: 120 } }));
+        }
+        continue;
+      }
+
+      // Handle markdown headings
+      if (line.startsWith('## ')) {
+        children.push(new Paragraph({
+          children: [new TextRun({ text: stripAllMd(line.slice(3).trim()), bold: true, size: H2_SIZE, color: BLACK, font: TNR })],
+          spacing: { before: 320, after: 120 },
+        }));
+        i++; continue;
+      }
+
+      if (line.startsWith('### ')) {
+        children.push(new Paragraph({
+          children: [new TextRun({ text: stripAllMd(line.slice(4).trim()), bold: true, size: H3_SIZE, color: BLACK, font: TNR })],
+          spacing: { before: 200, after: 80 },
+        }));
+        i++; continue;
+      }
+
+      // Detect plain text headings (all caps, reasonably short)
+      if (trimmed.match(/^[A-Z][A-Z\s&]+$/) && trimmed.length < 100 && trimmed.length > 3 && !trimmed.includes('|')) {
+        children.push(new Paragraph({
+          children: [new TextRun({ text: trimmed, bold: true, size: H2_SIZE, color: BLACK, font: TNR })],
+          spacing: { before: 320, after: 120 },
+        }));
+        i++; continue;
+      }
+
+      if (/^[-*_]{3,}$/.test(trimmed)) {
+        children.push(new Paragraph({ 
+          text: '', 
+          spacing: { after: 80 },
+          border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '999999', space: 4 } }
+        }));
+        i++; continue;
+      }
+
+      const bm = line.match(/^[*-]\s+(.+)/);
+      if (bm) {
+        children.push(new Paragraph({ bullet: { level: 0 }, children: boldRuns(bm[1]), spacing: { after: 60 } }));
+        i++; continue;
+      }
+
+      if (trimmed === '') {
+        children.push(new Paragraph({ text: '', spacing: { after: 60 } }));
+        i++; continue;
+      }
+
+      // Strip any remaining image markdown or PAGE_BREAK markers before adding as text
+      const cleanLine = line
+        .replace(/!\[([^\]]*)\]\([^)]+\)/g, '') // Remove image markdown
+        .replace(/---PAGE_BREAK---/g, ''); // Remove page break markers
+      
+      if (cleanLine.trim()) {
+        children.push(new Paragraph({ children: boldRuns(cleanLine), spacing: { after: 80 } }));
+      }
+      i++;
+    }
+    
+    // Add page break after each page except the last one
+    if (pageIdx < pages.length - 1) {
+      children.push(new Paragraph({ 
+        text: '', 
+        spacing: { before: 480, after: 0 },
+        pageBreakBefore: true 
       }));
-      i++; continue;
     }
-
-    if (line.startsWith('### ')) {
-      children.push(new Paragraph({
-        children: [new TextRun({ text: stripAllMd(line.slice(4).trim()), bold: true, size: H3_SIZE, color: BLACK, font: TNR })],
-        spacing: { before: 200, after: 80 },
-      }));
-      i++; continue;
-    }
-
-    if (/^[-*]{3,}$/.test(line.trim())) {
-      children.push(new Paragraph({ text: '', spacing: { after: 80 } }));
-      i++; continue;
-    }
-
-    const bm = line.match(/^[*-]\s+(.+)/);
-    if (bm) {
-      children.push(new Paragraph({ bullet: { level: 0 }, children: boldRuns(bm[1]), spacing: { after: 60 } }));
-      i++; continue;
-    }
-
-    if (line.trim() === '') {
-      children.push(new Paragraph({ text: '', spacing: { after: 60 } }));
-      i++; continue;
-    }
-
-    children.push(new Paragraph({ children: boldRuns(line), spacing: { after: 80 } }));
-    i++;
   }
 
   // ── Footer ───────────────────────────────────────────────────
@@ -389,6 +501,8 @@ async function downloadDocx(content: string, filename: string) {
     children: [new TextRun({ text: 'Authorized Signatory', size: 20, color: BLACK, font: TNR })],
     spacing: { after: 120 },
   }));
+  
+  // Add signature and stamp from database in footer
   if (sigUrl) {
     const buf = await urlToBuffer(sigUrl);
     if (buf) {
@@ -398,7 +512,21 @@ async function downloadDocx(content: string, filename: string) {
       children.push(new Paragraph({
         alignment: AlignmentType.LEFT,
         children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
-        spacing: { before: 60 },
+        spacing: { before: 60, after: stampUrl ? 20 : 60 }, // Less spacing if stamp follows
+      }));
+    }
+  }
+  
+  if (stampUrl) {
+    const buf = await urlToBuffer(stampUrl);
+    if (buf) {
+      const imgType = detectImageType(buf);
+      const nat = await getImageDimensions(buf);
+      const { width, height } = nat ? scaleToFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
+      children.push(new Paragraph({
+        alignment: AlignmentType.LEFT,
+        children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
+        spacing: { before: sigUrl ? 0 : 60, after: 60 },
       }));
     }
   }
@@ -419,50 +547,106 @@ async function downloadDocx(content: string, filename: string) {
     styles: { default: { document: { run: { font: TNR, size: BODY_SIZE, color: BLACK } } } },
     sections: [{ children }],
   });
-  saveAs(await Packer.toBlob(doc), filename);
+  console.log('DOCX document created, saving file...');
+  await saveAs(await Packer.toBlob(doc), filename);
+  console.log('DOCX file saved:', filename);
 }
 
 // ─── Page component ───────────────────────────────────────────────────────────
 
 /** Convert markdown to clean HTML for PDF printing */
 function mdToHtml(content: string): string {
-  const lines = content.split('\n');
-  let html = '';
-  let inTable = false;
-  let tableHtml = '';
+  // Split by page breaks first
+  const pages = content.split('---PAGE_BREAK---');
+  let fullHtml = '';
+  
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
+    const pageContent = pages[pageIdx];
+    const lines = pageContent.split('\n');
+    let html = '';
+    let inTable = false;
+    let tableHtml = '';
 
-  const flush = () => { if (inTable) { html += `<table>${tableHtml}</table>`; tableHtml = ''; inTable = false; } };
+    const flush = () => { if (inTable) { html += `<table>${tableHtml}</table>`; tableHtml = ''; inTable = false; } };
 
-  const renderInline = (text: string) =>
-    text
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*/g, '');
+    const renderInline = (text: string) =>
+      text
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*/g, '');
 
-  for (const line of lines) {
-    const trimmed = line.trim();
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
 
-    // Table rows
-    if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
-      if (/^\|[\s:|-]+\|$/.test(trimmed)) continue; // separator
-      inTable = true;
-      const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-      const tag = tableHtml === '' ? 'th' : 'td';
-      tableHtml += `<tr>${cells.map(c => `<${tag}>${renderInline(c)}</${tag}>`).join('')}</tr>`;
-      continue;
+      // Table rows
+      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+        if (/^\|[\s:|-]+\|$/.test(trimmed)) { i++; continue; } // separator
+        inTable = true;
+        const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+        const tag = tableHtml === '' ? 'th' : 'td';
+        tableHtml += `<tr>${cells.map(c => `<${tag}>${renderInline(c)}</${tag}>`).join('')}</tr>`;
+        i++;
+        continue;
+      }
+
+      flush();
+
+      // Handle both markdown headings (##) and plain text headings
+      if (trimmed.startsWith('## '))       { html += `<h2>${renderInline(trimmed.slice(3))}</h2>`; i++; continue; }
+      if (trimmed.startsWith('### '))      { html += `<h3>${renderInline(trimmed.slice(4))}</h3>`; i++; continue; }
+      
+      // Check if line looks like a plain heading (all caps or bold pattern at start of line)
+      if (trimmed.match(/^[A-Z][A-Z\s&]+$/) && trimmed.length < 100 && trimmed.length > 3 && !trimmed.includes('|')) {
+        html += `<h2>${renderInline(trimmed)}</h2>`;
+        i++;
+        continue;
+      }
+      
+      if (/^[-*_]{3,}$/.test(trimmed))     { html += '<hr style="border:0;border-top:1px solid #999;margin:10px 0;" />'; i++; continue; }
+      const bm = line.match(/^[*-]\s+(.+)/);
+      if (bm)                              { html += `<li>${renderInline(bm[1])}</li>`; i++; continue; }
+      if (trimmed === '')                  { html += '<br/>'; i++; continue; }
+      
+      // Check for consecutive image markdown - stack them vertically
+      if (trimmed.match(/^!\[.*\]\(.+\)$/)) {
+        // Collect all consecutive images
+        const imageLines: string[] = [line];
+        let j = i + 1;
+        while (j < lines.length && lines[j].trim().match(/^!\[.*\]\(.+\)$/)) {
+          imageLines.push(lines[j]);
+          j++;
+        }
+        
+        // Render images in a container that stacks them vertically
+        html += '<div style="display:flex;flex-direction:column;gap:5px;margin:10px 0;">';
+        for (const imgLine of imageLines) {
+          const match = imgLine.trim().match(/!\[([^\]]*)\]\(([^)]+)\)/);
+          if (match) {
+            const [, alt, src] = match;
+            html += `<img src="${src}" alt="${alt}" style="max-width:200px;max-height:100px;object-fit:contain;display:block;" />`;
+          }
+        }
+        html += '</div>';
+        
+        i = j; // Skip all processed image lines
+        continue;
+      }
+      
+      html += `<p>${renderInline(line)}</p>`;
+      i++;
     }
-
     flush();
-
-    if (trimmed.startsWith('## '))       { html += `<h2>${renderInline(trimmed.slice(3))}</h2>`; continue; }
-    if (trimmed.startsWith('### '))      { html += `<h3>${renderInline(trimmed.slice(4))}</h3>`; continue; }
-    if (/^[-*]{3,}$/.test(trimmed))     { continue; } // skip hr
-    const bm = line.match(/^[*-]\s+(.+)/);
-    if (bm)                              { html += `<li>${renderInline(bm[1])}</li>`; continue; }
-    if (trimmed === '')                  { html += '<br/>'; continue; }
-    html += `<p>${renderInline(line)}</p>`;
+    
+    // Add page break after each page except the last one
+    if (pageIdx < pages.length - 1) {
+      fullHtml += html + '<div style="page-break-after:always;"></div>';
+    } else {
+      fullHtml += html;
+    }
   }
-  flush();
-  return html;
+  
+  return fullHtml;
 }
 
 async function downloadPdf(content: string, tenderName: string) {
@@ -525,12 +709,12 @@ async function downloadPdf(content: string, tenderName: string) {
   .header-info.bold { font-weight: bold; }
   .custom-header-text { font-size: 11pt; font-weight: bold; text-align: center; margin: 10px 0; padding-bottom: 6px; border-bottom: 1px solid #999; }
   .spacer { height: 16px; }
-  h2 { font-size: 13pt; font-weight: bold; color: #000; margin: 18px 0 8px 0; }
-  h3 { font-size: 12pt; font-weight: bold; color: #000; margin: 12px 0 6px 0; }
+  h2 { font-size: 13pt; font-weight: bold; color: #000; margin: 18px 0 8px 0; page-break-after: avoid; }
+  h3 { font-size: 12pt; font-weight: bold; color: #000; margin: 12px 0 6px 0; page-break-after: avoid; }
   p  { font-size: 11pt; margin: 5px 0; line-height: 1.5; }
   li { font-size: 11pt; margin: 3px 0 3px 18px; line-height: 1.5; }
   br { display: block; margin: 4px 0; }
-  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 10pt; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 10pt; page-break-inside: avoid; }
   th { background: #d9d9d9; font-weight: bold; border: 1px solid #000; padding: 5px 7px; text-align: left; }
   td { border: 1px solid #000; padding: 5px 7px; }
   .footer { margin-top: 40px; }
@@ -538,6 +722,7 @@ async function downloadPdf(content: string, tenderName: string) {
   .footer-label { font-size: 10pt; color: #444; margin: 2px 0 8px 0; }
   .footer-sig { max-width: 180px; max-height: 90px; object-fit: contain; margin-top: 6px; display: block; }
   .custom-footer-text { margin-top: 24px; padding-top: 8px; border-top: 1px solid #999; font-size: 9pt; font-style: italic; color: #555; text-align: center; line-height: 1.4; }
+  img { max-width: 200px; max-height: 100px; object-fit: contain; display: block; margin: 10px 0; }
   /* banner templates */
   .tpl-banner { display:flex; align-items:center; gap:14px; padding:12px 16px; margin-bottom:14px; }
   .tpl-banner img { max-height:55px; object-fit:contain; }
@@ -559,7 +744,13 @@ async function downloadPdf(content: string, tenderName: string) {
   .header-info.bold { font-weight:bold; }
   .custom-header-text { font-size:11pt; font-weight:bold; text-align:center; margin:10px 0; padding-bottom:6px; border-bottom:1px solid #999; }
   .spacer { height:16px; }
-  @media print { body { padding: 15mm 15mm; } }
+  @media print { 
+    @page { margin: 15mm; }
+    body { padding: 0; margin: 0; } 
+    h2, h3 { page-break-after: avoid; }
+    table { page-break-inside: avoid; }
+    .page-break { page-break-after: always; }
+  }
 </style>
 </head><body>
 ${(() => {

@@ -16,7 +16,7 @@ export default function PreFlightModal({ tenderTitle, tenderOrg, onProceed, onCa
   const [certChecks, setCertChecks] = useState<Record<string, boolean>>({});
   const [renamedDocs, setRenamedDocs] = useState<Record<string, string>>({});
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [nameConfirmed, setNameConfirmed] = useState(false);
+  const [nameConfirmed, setNameConfirmed] = useState(true);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -144,7 +144,7 @@ export default function PreFlightModal({ tenderTitle, tenderOrg, onProceed, onCa
                         {certChecks[doc] && <svg xmlns="http://www.w3.org/2000/svg" className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
                       </button>
                       <span className="text-[11.5px] text-[#0F172A] flex-1">{doc}</span>
-                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${certChecks[doc] ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'}`}>
+                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${certChecks[doc] ? 'bg-emerald-600 text-white' : 'bg-amber-50 text-amber-600'}`}>
                         {certChecks[doc] ? 'Valid' : 'Missing'}
                       </span>
                     </div>
@@ -181,7 +181,7 @@ export default function PreFlightModal({ tenderTitle, tenderOrg, onProceed, onCa
           ) : (
             <div className="space-y-2.5">
               <p className="text-[11px] text-[#475569]">Your name must exactly match your RDB registration. Mismatches cause disqualification.</p>
-              <div className="p-3 rounded-xl bg-[#F5F7FA] border border-[#E2E8F0] flex items-center gap-3">
+              <div className="p-3 rounded-xl bg-[#F5F7FA] flex items-center gap-3">
                 <div className="w-7 h-7 rounded-lg bg-[#0066FF] text-white font-bold text-[12px] flex items-center justify-center shrink-0">
                   {companyName?.[0]?.toUpperCase() || 'C'}
                 </div>
@@ -191,14 +191,13 @@ export default function PreFlightModal({ tenderTitle, tenderOrg, onProceed, onCa
                 </div>
               </div>
               {tenderOrg && (
-                <div className="p-2.5 rounded-xl bg-[#F5F7FA] border border-[#E2E8F0]">
+                <div className="p-2.5 rounded-xl bg-[#F5F7FA]">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">Tender issuer</p>
                   <p className="text-[11.5px] text-[#0F172A] mt-0.5">{tenderOrg}</p>
                 </div>
               )}
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200">
-                <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                <p className="text-[11px] text-amber-800">Name must match RDB certificate and all submitted documents.</p>
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-yellow-400 border border-yellow-500">
+                <p className="text-[11px] font-semibold text-black">Name must match RDB certificate and all submitted documents.</p>
               </div>
               <label className="flex items-center gap-2 cursor-pointer">
                 <button onClick={() => setNameConfirmed(v => !v)}

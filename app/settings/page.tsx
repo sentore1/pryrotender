@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
@@ -31,6 +31,7 @@ type SidebarItem = { label: string; cat: string };
 
 export default function SettingsPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [userId, setUserId] = useState('');
   const userIdRef = useRef('');
   const [saving, setSaving] = useState(false);
@@ -45,7 +46,20 @@ export default function SettingsPage() {
   const [supplierCatInput, setSupplierCatInput] = useState('');
   const [savingVisibility, setSavingVisibility] = useState(false);
 
-  const [company, setCompany] = useState({ company_name: '', company_address: '', company_phone: '', company_email: '', company_website: '', company_ref_prefix: '' });
+  const [company, setCompany] = useState({ 
+    company_name: '', 
+    company_address: '', 
+    company_phone: '', 
+    company_email: '', 
+    company_website: '', 
+    company_ref_prefix: '',
+    year_established: '',
+    rdb_number: '',
+    tin_number: '',
+    organization_type: '',
+    owner_name: '',
+    owner_title: ''
+  });
   const [logoUrl, setLogoUrl] = useState('');
   const [sigUrl, setSigUrl] = useState('');
   const [stampUrl, setStampUrl] = useState('');
@@ -83,9 +97,18 @@ export default function SettingsPage() {
   const [headerImageUrl, setHeaderImageUrl] = useState('');
   const [headerImageFile, setHeaderImageFile] = useState<File | null>(null);
   // Header template
-  type HeaderTemplate = 'none' | 'blue-banner' | 'green-banner' | 'red-banner' | 'dark-banner' | 'minimal-line' | 'custom';
+  type HeaderTemplate = 'none' | 'blue-banner' | 'green-banner' | 'red-banner' | 'dark-banner' | 'minimal-line' | 'purple-gradient' | 'teal-modern' | 'custom';
   const [headerTemplate, setHeaderTemplate] = useState<HeaderTemplate>('none');
   const [headerAccentColor, setHeaderAccentColor] = useState('#1e40af');
+  
+  // Tender document structure settings
+  const [proposalDetailLevel, setProposalDetailLevel] = useState<'specific' | 'expanded' | 'both'>('both');
+  const [includeCoverPage, setIncludeCoverPage] = useState(true);
+  const [includePresentationPage, setIncludePresentationPage] = useState(true);
+  const [includeBidSubmissionForm, setIncludeBidSubmissionForm] = useState(true);
+  const [includeBidderInfoForm, setIncludeBidderInfoForm] = useState(true);
+  const [includeCompanyProfile, setIncludeCompanyProfile] = useState(true);
+  const [smartDocumentFiltering, setSmartDocumentFiltering] = useState(true);
 
   // Employees / CVs
   type Employee = { id: string; name: string; role: string; bio: string; skills: string[]; experience_years: string; cv_url: string };
@@ -165,7 +188,20 @@ export default function SettingsPage() {
       const { data: p } = await supabase.from('profiles').select('*').eq('id', uid).single();
       if (p) {
         setProfile(p);
-        setCompany({ company_name: p.company_name || '', company_address: p.company_address || '', company_phone: p.company_phone || '', company_email: p.company_email || '', company_website: p.company_website || '', company_ref_prefix: p.company_ref_prefix || '' });
+        setCompany({ 
+          company_name: p.company_name || '', 
+          company_address: p.company_address || '', 
+          company_phone: p.company_phone || '', 
+          company_email: p.company_email || '', 
+          company_website: p.company_website || '', 
+          company_ref_prefix: p.company_ref_prefix || '',
+          year_established: p.year_established || '',
+          rdb_number: p.rdb_number || '',
+          tin_number: p.tin_number || '',
+          organization_type: p.organization_type || '',
+          owner_name: p.owner_name || '',
+          owner_title: p.owner_title || ''
+        });
         setLogoUrl(p.logo_url || '');
         setSigUrl(p.signature_url || '');
         setStampUrl(p.stamp_url || '');
@@ -180,6 +216,13 @@ export default function SettingsPage() {
         setHeaderImageUrl(p.proposal_header_image_url || '');
         setHeaderTemplate((p.proposal_header_template as any) || 'none');
         setHeaderAccentColor(p.proposal_header_accent_color || '#1e40af');
+        setProposalDetailLevel((p.proposal_detail_level as 'specific' | 'expanded' | 'both') || 'both');
+        setIncludeCoverPage(p.include_cover_page ?? true);
+        setIncludePresentationPage(p.include_presentation_page ?? true);
+        setIncludeBidSubmissionForm(p.include_bid_submission_form ?? true);
+        setIncludeBidderInfoForm(p.include_bidder_info_form ?? true);
+        setIncludeCompanyProfile(p.include_company_profile ?? true);
+        setSmartDocumentFiltering(p.smart_document_filtering ?? true);
         if (p.sidebar_categories?.length) {
           setSidebarItems(p.sidebar_categories.map((cat: string) => ALL_NAV_CATS.find(n => n.cat === cat) || { label: cat, cat }));
         }
@@ -216,6 +259,14 @@ export default function SettingsPage() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  // Handle tab query parameter from onboarding
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam && ['company', 'proposal', 'notifications', 'email', 'sidebar', 'subscription', 'employees', 'pricing', 'suppliers', 'documents'].includes(tabParam)) {
+      setTab(tabParam as any);
+    }
+  }, [searchParams]);
 
   const uploadFile = async (file: File, path: string) => {
     const { error } = await supabase.storage.from('company-assets').upload(path, file, { upsert: true });
@@ -358,6 +409,13 @@ export default function SettingsPage() {
       proposal_header_image_url: hImgUrl,
       proposal_header_template: headerTemplate,
       proposal_header_accent_color: headerAccentColor,
+      proposal_detail_level: proposalDetailLevel,
+      include_cover_page: includeCoverPage,
+      include_presentation_page: includePresentationPage,
+      include_bid_submission_form: includeBidSubmissionForm,
+      include_bidder_info_form: includeBidderInfoForm,
+      include_company_profile: includeCompanyProfile,
+      smart_document_filtering: smartDocumentFiltering,
     }).eq('id', userIdRef.current);
 
     if (error) {
@@ -845,7 +903,7 @@ export default function SettingsPage() {
         <div className="flex flex-wrap gap-2 mb-6">
           {(['company', 'proposal', 'notifications', 'email', 'sidebar', 'subscription', 'employees', 'pricing', 'suppliers', 'documents'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
-              className={`px-4 py-2 text-sm font-semibold rounded-lg capitalize transition ${tab === t ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}>
+              className={`px-4 py-2 text-sm font-semibold rounded-lg capitalize transition ${tab === t ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-50 text-gray-600 hover:bg-gray-100 border border-gray-200 shadow-sm'}`}>
               {t}
             </button>
           ))}
@@ -854,7 +912,20 @@ export default function SettingsPage() {
         {tab === 'company' && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
             <h2 className="font-semibold text-gray-800">Company Details</h2>
-            {[['company_name', 'Company Name'], ['company_address', 'Address'], ['company_phone', 'Phone'], ['company_email', 'Email'], ['company_website', 'Website'], ['company_ref_prefix', 'Reference Prefix (e.g. REF)']].map(([field, label]) => (
+            {[
+              ['company_name', 'Company Name'], 
+              ['company_address', 'Address'], 
+              ['company_phone', 'Phone'], 
+              ['company_email', 'Email'], 
+              ['company_website', 'Website'], 
+              ['company_ref_prefix', 'Reference Prefix (e.g. REF)'],
+              ['year_established', 'Year Established (e.g. 2015)'],
+              ['rdb_number', 'RDB Registration Number'],
+              ['tin_number', 'TIN Number'],
+              ['organization_type', 'Organization Type (e.g. Limited Company)'],
+              ['owner_name', 'Owner/Director Name'],
+              ['owner_title', 'Owner/Director Title (e.g. CEO, Managing Director)']
+            ].map(([field, label]) => (
               <div key={field}>
                 <label className="text-xs font-medium text-gray-600 block mb-1">{label}</label>
                 <div className="relative">
@@ -1221,9 +1292,14 @@ export default function SettingsPage() {
                   { value: '20', label: '20 Pages',  desc: '~5000–7000 words\nComprehensive & detailed' },
                 ] as const).map(opt => (
                   <button key={opt.value} onClick={() => setProposalLength(opt.value)}
-                    className={`flex flex-col items-center gap-1 p-3 rounded-xl border-2 text-center transition ${proposalLength === opt.value ? 'border-blue-600 bg-blue-50' : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'}`}>
-                    <span className={`text-sm font-bold ${proposalLength === opt.value ? 'text-blue-700' : 'text-gray-800'}`}>{opt.label}</span>
-                    <span className="text-xs text-gray-500 whitespace-pre-line leading-tight">{opt.desc}</span>
+                    className={`relative flex flex-col items-center gap-1 p-3 rounded-xl transition ${proposalLength === opt.value ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-50 hover:bg-gray-100 border border-gray-200'}`}>
+                    {proposalLength === opt.value && (
+                      <div className="absolute top-2 right-2 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
+                        <span className="text-white text-xs font-bold">✓</span>
+                      </div>
+                    )}
+                    <span className={`text-sm font-bold ${proposalLength === opt.value ? 'text-white' : 'text-gray-800'}`}>{opt.label}</span>
+                    <span className={`text-xs whitespace-pre-line leading-tight ${proposalLength === opt.value ? 'text-blue-100' : 'text-gray-500'}`}>{opt.desc}</span>
                   </button>
                 ))}
               </div>
@@ -1231,25 +1307,27 @@ export default function SettingsPage() {
 
             {/* ── Custom Header Design ─────────────────────────────────── */}
             <div>
-              <h2 className="font-semibold text-gray-800 mb-1">Proposal Header Design</h2>
-              <p className="text-xs text-gray-400 mb-4">Pick a built-in template or upload your own. The header appears at the top of every generated proposal, DOCX, and PDF.</p>
+              <div className="mb-4">
+                <h2 className="font-bold text-lg text-gray-900 mb-2">Proposal Header Design</h2>
+                <p className="text-sm text-gray-600 leading-relaxed">Choose a professional header template for your proposals. The header appears at the top of every generated proposal, DOCX, and PDF document.</p>
+              </div>
 
               {/* ── Template grid ── */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
 
                 {/* None */}
                 <button onClick={() => setHeaderTemplate('none')}
-                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'none' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'none' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
                   <div className="h-16 bg-gray-50 flex items-center justify-center">
                     <span className="text-xs text-gray-400 font-medium">No header</span>
                   </div>
-                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">None</div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">None</div>
                   {headerTemplate === 'none' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
                 </button>
 
                 {/* Blue Banner */}
                 <button onClick={() => { setHeaderTemplate('blue-banner'); setHeaderAccentColor('#1e40af'); }}
-                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'blue-banner' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'blue-banner' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
                   <div className="h-16 flex flex-col" style={{ background: '#1e40af' }}>
                     <div className="flex-1 flex items-center px-3 gap-2">
                       <div className="w-5 h-5 bg-white/30 rounded" />
@@ -1260,13 +1338,13 @@ export default function SettingsPage() {
                     </div>
                     <div className="h-1 bg-white/20" />
                   </div>
-                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Blue Banner</div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">Blue Banner</div>
                   {headerTemplate === 'blue-banner' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
                 </button>
 
                 {/* Green Banner */}
                 <button onClick={() => { setHeaderTemplate('green-banner'); setHeaderAccentColor('#166534'); }}
-                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'green-banner' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'green-banner' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
                   <div className="h-16 flex flex-col" style={{ background: '#166534' }}>
                     <div className="flex-1 flex items-center px-3 gap-2">
                       <div className="w-5 h-5 bg-white/30 rounded" />
@@ -1277,13 +1355,13 @@ export default function SettingsPage() {
                     </div>
                     <div className="h-1 bg-white/20" />
                   </div>
-                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Green Banner</div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">Green Banner</div>
                   {headerTemplate === 'green-banner' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
                 </button>
 
                 {/* Red Banner */}
                 <button onClick={() => { setHeaderTemplate('red-banner'); setHeaderAccentColor('#991b1b'); }}
-                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'red-banner' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'red-banner' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
                   <div className="h-16 flex flex-col" style={{ background: '#991b1b' }}>
                     <div className="flex-1 flex items-center px-3 gap-2">
                       <div className="w-5 h-5 bg-white/30 rounded" />
@@ -1294,13 +1372,13 @@ export default function SettingsPage() {
                     </div>
                     <div className="h-1 bg-white/20" />
                   </div>
-                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Red Banner</div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">Red Banner</div>
                   {headerTemplate === 'red-banner' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
                 </button>
 
                 {/* Dark Banner */}
                 <button onClick={() => { setHeaderTemplate('dark-banner'); setHeaderAccentColor('#111827'); }}
-                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'dark-banner' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'dark-banner' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
                   <div className="h-16 flex flex-col" style={{ background: '#111827' }}>
                     <div className="flex-1 flex items-center px-3 gap-2">
                       <div className="w-5 h-5 bg-white/30 rounded" />
@@ -1311,13 +1389,13 @@ export default function SettingsPage() {
                     </div>
                     <div className="h-1 bg-white/20" />
                   </div>
-                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Dark Banner</div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">Dark Banner</div>
                   {headerTemplate === 'dark-banner' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
                 </button>
 
                 {/* Minimal Line */}
                 <button onClick={() => setHeaderTemplate('minimal-line')}
-                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'minimal-line' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'minimal-line' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
                   <div className="h-16 bg-white flex flex-col justify-center px-3 gap-1.5">
                     <div className="flex items-center gap-2">
                       <div className="w-5 h-5 bg-gray-200 rounded" />
@@ -1328,25 +1406,59 @@ export default function SettingsPage() {
                     </div>
                     <div className="h-0.5 rounded" style={{ background: headerAccentColor }} />
                   </div>
-                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Minimal Line</div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">Minimal Line</div>
                   {headerTemplate === 'minimal-line' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+                {/* Purple Gradient */}
+                <button onClick={() => { setHeaderTemplate('purple-gradient'); setHeaderAccentColor('#7c3aed'); }}
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'purple-gradient' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 flex flex-col" style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)' }}>
+                    <div className="flex-1 flex items-center px-3 gap-2">
+                      <div className="w-5 h-5 bg-white/30 rounded" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-1.5 bg-white rounded w-3/4" />
+                        <div className="h-1 bg-white/50 rounded w-1/2" />
+                      </div>
+                    </div>
+                    <div className="h-1 bg-white/20" />
+                  </div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">Purple Gradient</div>
+                  {headerTemplate === 'purple-gradient' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
+                </button>
+
+                {/* Teal Modern */}
+                <button onClick={() => { setHeaderTemplate('teal-modern'); setHeaderAccentColor('#0e7490'); }}
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'teal-modern' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 flex flex-col" style={{ background: '#0e7490' }}>
+                    <div className="flex-1 flex items-center px-3 gap-2">
+                      <div className="w-5 h-5 bg-white/30 rounded" />
+                      <div className="flex-1 space-y-1">
+                        <div className="h-1.5 bg-white rounded w-3/4" />
+                        <div className="h-1 bg-white/50 rounded w-1/2" />
+                      </div>
+                    </div>
+                    <div className="h-1 bg-white/20" />
+                  </div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">Teal Modern</div>
+                  {headerTemplate === 'teal-modern' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
                 </button>
 
                 {/* Custom Upload */}
                 <button onClick={() => setHeaderTemplate('custom')}
-                  className={`relative rounded-xl border-2 overflow-hidden transition ${headerTemplate === 'custom' ? 'border-blue-600 ring-2 ring-blue-200' : 'border-gray-200 hover:border-blue-300'}`}>
-                  <div className="h-16 bg-gray-50 flex flex-col items-center justify-center gap-1">
-                    <span className="text-lg">🖼</span>
-                    <span className="text-[10px] text-gray-500">Upload image</span>
+                  className={`relative rounded-xl overflow-hidden transition ${headerTemplate === 'custom' ? 'ring-4 ring-blue-600 shadow-lg' : 'border border-gray-200 hover:border-blue-300'}`}>
+                  <div className="h-16 bg-gradient-to-br from-gray-50 to-gray-100 flex flex-col items-center justify-center gap-1">
+                    <span className="text-2xl">🎨</span>
+                    <span className="text-[9px] text-gray-500 font-medium">Upload</span>
                   </div>
-                  <div className="py-1 text-center text-xs font-semibold text-gray-600 bg-white">Custom Image</div>
+                  <div className="py-1.5 text-center text-xs font-semibold text-gray-600 bg-white">Custom Image</div>
                   {headerTemplate === 'custom' && <div className="absolute top-1.5 right-1.5 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center"><span className="text-white text-[9px]">✓</span></div>}
                 </button>
 
               </div>
 
               {/* ── Colour customiser (shown for all banner templates + minimal-line) ── */}
-              {(headerTemplate === 'blue-banner' || headerTemplate === 'green-banner' || headerTemplate === 'red-banner' || headerTemplate === 'dark-banner' || headerTemplate === 'minimal-line') && (
+              {(headerTemplate === 'blue-banner' || headerTemplate === 'green-banner' || headerTemplate === 'red-banner' || headerTemplate === 'dark-banner' || headerTemplate === 'minimal-line' || headerTemplate === 'purple-gradient' || headerTemplate === 'teal-modern') && (
                 <div className="mb-4 p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
                   <div>
                     <label className="text-xs font-medium text-gray-700 block mb-2">
@@ -1445,6 +1557,115 @@ export default function SettingsPage() {
               <textarea value={footerText} onChange={e => setFooterText(e.target.value)} rows={2}
                 placeholder="e.g. This proposal is valid for 30 days from the date of submission. For enquiries contact: info@company.rw | +250 788 000 000"
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
+            </div>
+
+            {/* ── Detail Level Settings ─────────────────────────────────── */}
+            <div>
+              <h2 className="font-semibold text-gray-800 mb-1">Pricing & Detail Level</h2>
+              <p className="text-xs text-gray-400 mb-3">Control how pricing and technical details are presented in generated tenders.</p>
+              <div className="grid grid-cols-3 gap-3">
+                {([
+                  { value: 'specific', label: 'Specific', desc: 'Numbers focused\nDetailed pricing tables' },
+                  { value: 'expanded', label: 'Expanded', desc: 'Descriptive text\nMore explanations' },
+                  { value: 'both', label: 'Both', desc: 'Mixed approach\nNumbers + descriptions' },
+                ] as const).map(opt => (
+                  <button key={opt.value} onClick={() => setProposalDetailLevel(opt.value)}
+                    className={`relative flex flex-col items-center gap-1 p-3 rounded-xl transition ${proposalDetailLevel === opt.value ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-50 hover:bg-gray-100'}`}>
+                    {proposalDetailLevel === opt.value && (
+                      <div className="absolute top-2 right-2 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
+                        <span className="text-white text-xs font-bold">✓</span>
+                      </div>
+                    )}
+                    <span className={`text-sm font-bold ${proposalDetailLevel === opt.value ? 'text-white' : 'text-gray-800'}`}>{opt.label}</span>
+                    <span className={`text-xs whitespace-pre-line leading-tight ${proposalDetailLevel === opt.value ? 'text-blue-100' : 'text-gray-500'}`}>{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* ── Document Structure Settings ───────────────────────────── */}
+            <div>
+              <h2 className="font-semibold text-gray-800 mb-1">Tender Document Structure</h2>
+              <p className="text-xs text-gray-400 mb-3">Customize which sections are included in your generated tender documents. Each document will include your signature and stamp.</p>
+              
+              <div className="space-y-3">
+                {/* Cover Page */}
+                <div className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+                  <input type="checkbox" checked={includeCoverPage} onChange={e => setIncludeCoverPage(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500 cursor-pointer" />
+                  <div className="flex-1">
+                    <label className="text-sm font-medium text-gray-800 block cursor-pointer" onClick={() => setIncludeCoverPage(!includeCoverPage)}>
+                      Cover Page
+                    </label>
+                    <p className="text-xs text-gray-500 mt-0.5">Title page with tender reference, submission date, and company details</p>
+                  </div>
+                </div>
+
+                {/* Presentation Page */}
+                <div className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+                  <input type="checkbox" checked={includePresentationPage} onChange={e => setIncludePresentationPage(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500 cursor-pointer" />
+                  <div className="flex-1">
+                    <label className="text-sm font-medium text-gray-800 block cursor-pointer" onClick={() => setIncludePresentationPage(!includePresentationPage)}>
+                      Company Presentation Page (Who We Are)
+                    </label>
+                    <p className="text-xs text-gray-500 mt-0.5">Introduction page with company background, mission, and key capabilities</p>
+                  </div>
+                </div>
+
+                {/* Bid Submission Form */}
+                <div className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+                  <input type="checkbox" checked={includeBidSubmissionForm} onChange={e => setIncludeBidSubmissionForm(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500 cursor-pointer" />
+                  <div className="flex-1">
+                    <label className="text-sm font-medium text-gray-800 block cursor-pointer" onClick={() => setIncludeBidSubmissionForm(!includeBidSubmissionForm)}>
+                      Bid Submission Form
+                    </label>
+                    <p className="text-xs text-gray-500 mt-0.5">Official submission form with signature and stamp placement</p>
+                  </div>
+                </div>
+
+                {/* Bidder Information Form */}
+                <div className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+                  <input type="checkbox" checked={includeBidderInfoForm} onChange={e => setIncludeBidderInfoForm(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500 cursor-pointer" />
+                  <div className="flex-1">
+                    <label className="text-sm font-medium text-gray-800 block cursor-pointer" onClick={() => setIncludeBidderInfoForm(!includeBidderInfoForm)}>
+                      Bidder Information Form
+                    </label>
+                    <p className="text-xs text-gray-500 mt-0.5">Company details form including registration, tax, and contact information</p>
+                  </div>
+                </div>
+
+                {/* Company Profile */}
+                <div className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+                  <input type="checkbox" checked={includeCompanyProfile} onChange={e => setIncludeCompanyProfile(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500 cursor-pointer" />
+                  <div className="flex-1">
+                    <label className="text-sm font-medium text-gray-800 block cursor-pointer" onClick={() => setIncludeCompanyProfile(!includeCompanyProfile)}>
+                      Company Profile
+                    </label>
+                    <p className="text-xs text-gray-500 mt-0.5">Detailed company profile with experience, qualifications, and certifications</p>
+                  </div>
+                </div>
+
+                {/* Smart Document Filtering */}
+                <div className="flex items-start gap-3 p-3 bg-blue-600 rounded-lg shadow-md">
+                  <input type="checkbox" checked={smartDocumentFiltering} onChange={e => setSmartDocumentFiltering(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-white border-blue-400 rounded focus:ring-2 focus:ring-blue-300 cursor-pointer" />
+                  <div className="flex-1">
+                    <label className="text-sm font-medium text-white block cursor-pointer flex items-center gap-1" onClick={() => setSmartDocumentFiltering(!smartDocumentFiltering)}>
+                      Smart Document Filtering
+                      <span className="text-[10px] px-1.5 py-0.5 bg-white text-blue-600 rounded font-bold">AI</span>
+                    </label>
+                    <p className="text-xs text-blue-100 mt-0.5">Only attach documents specifically mentioned in tender requirements. When disabled, all available documents are attached.</p>
+                  </div>
+                </div>
+              </div>
+
+              <p className="mt-3 text-xs text-gray-500 flex items-start gap-2">
+                <span>Each generated document section (forms, company profile) will automatically include your signature and stamp from the Company Info tab.</span>
+              </p>
             </div>
 
             <button onClick={saveProposal} disabled={saving}

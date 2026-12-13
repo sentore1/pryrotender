@@ -826,17 +826,25 @@ export default async function LandingPage() {
             </div>
           </div>
 
-          <div className="pt-6 grid grid-cols-2 gap-x-8 text-xs text-slate-400" suppressHydrationWarning>
-            <div className="space-y-1.5">
-              <p>© {new Date().getFullYear()} Pryro Finder Rwanda Ltd. All rights reserved.</p>
-              <p>Registered in Rwanda under the Rwanda Development Board (RDB).</p>
+          <div className="pt-6 border-t border-slate-200">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-slate-400">
+              <div className="space-y-1.5">
+                <p>© {new Date().getFullYear()} Pryro Finder Rwanda Ltd. All rights reserved.</p>
+                <p>Registered in Rwanda under the Rwanda Development Board (RDB).</p>
+              </div>
+              
+              {/* Minimalist disclaimer badge */}
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Legal Disclaimer</p>
+                <div className="space-y-1 text-xs leading-relaxed text-slate-500">
+                  <p>Pryro is not affiliated with RPPA, Umucyo, or any government procurement portal.</p>
+                  <p>Tender data is sourced from public listings and updated daily for informational purposes only.</p>
+                  <p>Use of AI-generated proposals is subject to our Terms of Service and applicable Rwandan procurement law.</p>
+                </div>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <p>Pryro is not affiliated with RPPA, Umucyo, or any government procurement portal.</p>
-              <p>Tender data is sourced from public listings and updated daily for informational purposes only.</p>
-              <p>Use of AI-generated proposals is subject to our Terms of Service and applicable Rwandan procurement law.</p>
-            </div>
-            <div className="col-span-2 flex items-center gap-4 mt-4">
+            
+            <div className="flex items-center gap-4 mt-6 text-xs text-slate-400">
               <span>Kigali, Rwanda (CAT)</span>
               <span>•</span>
               <span className="text-slate-500 font-medium">Powered by Pryro AI Engine</span>

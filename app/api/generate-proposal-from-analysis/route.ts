@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { generateProposal, extractMissingItems } from '@/lib/groq';
+import { generateProposal, extractMissingItems, filterRequiredDocuments } from '@/lib/groq';
 import { loadCatalogueWithMargins, loadCompanyDocuments } from '@/lib/pricing-context';
 
 // Helper: build a per-request Supabase client that forwards the user's auth token
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     try {
       const { data, error: profileErr } = await client
         .from('profiles')
-        .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,proposal_length,proposal_header_text,proposal_footer_text,proposal_header_image_url,proposal_header_template,proposal_header_accent_color')
+        .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,stamp_url,proposal_length,proposal_header_text,proposal_footer_text,proposal_header_image_url,proposal_header_template,proposal_header_accent_color,proposal_detail_level,include_cover_page,include_presentation_page,include_bid_submission_form,include_bidder_info_form,include_company_profile,smart_document_filtering')
         .eq('id', user.id)
         .single();
       profile = data;
@@ -104,6 +104,20 @@ export async function POST(request: NextRequest) {
       ? `${profile.company_ref_prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`
       : undefined;
 
+    const tenderDetails = `Tender: ${tenderName || 'Tender'}\n\nAnalysis Summary:\n${analysis}`;
+    const requirements = notif?.categories?.length
+      ? `Expertise areas: ${notif.categories.join(', ')}`
+      : 'General requirements as per tender analysis above';
+
+    // Apply smart document filtering if enabled
+    const smartFiltering = profile?.smart_document_filtering ?? true;
+    const filteredDocs = await filterRequiredDocuments(
+      tenderDetails,
+      requirements,
+      companyDocs,
+      smartFiltering
+    );
+
     const companyInfo = {
       name: profile?.company_name,
       address: profile?.company_address,
@@ -115,13 +129,17 @@ export async function POST(request: NextRequest) {
       requiredDocuments: profile?.required_documents,
       formerClients: profile?.former_clients,
       pricingItems: priceItems,
-      documents: companyDocs,
+      documents: filteredDocs, // Use filtered documents
+      signatureUrl: profile?.signature_url,
+      stampUrl: profile?.stamp_url,
+      proposalDetailLevel: profile?.proposal_detail_level,
+      includeCoverPage: profile?.include_cover_page,
+      includePresentationPage: profile?.include_presentation_page,
+      includeBidSubmissionForm: profile?.include_bid_submission_form,
+      includeBidderInfoForm: profile?.include_bidder_info_form,
+      includeCompanyProfile: profile?.include_company_profile,
+      smartDocumentFiltering: smartFiltering,
     };
-
-    const tenderDetails = `Tender: ${tenderName || 'Tender'}\n\nAnalysis Summary:\n${analysis}`;
-    const requirements = notif?.categories?.length
-      ? `Expertise areas: ${notif.categories.join(', ')}`
-      : 'General requirements as per tender analysis above';
 
     const proposalContent = await generateProposal(tenderDetails, requirements, companyInfo, proposalLength);
 

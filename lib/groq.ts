@@ -2,10 +2,42 @@ import { callGroq, hasGroqKey } from '@/lib/groq-client';
 
 const GROQ_MODEL = 'qwen/qwen3.8-27b';
 
+// Extended company info type with document structure preferences
+type ExtendedCompanyInfo = {
+  name?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  refNumber?: string;
+  bio?: string;
+  requiredDocuments?: string[];
+  formerClients?: { name: string; project: string }[];
+  pricingItems?: { name: string; description?: string; unit?: string; unit_price: number; currency?: string; category?: string; margin_pct?: number }[];
+  documents?: { name: string; doc_type: string; description?: string | null }[];
+  signatureUrl?: string;
+  stampUrl?: string;
+  // New fields for complete company info
+  yearEstablished?: string;
+  rdbNumber?: string;
+  tinNumber?: string;
+  organizationType?: string;
+  ownerName?: string;
+  ownerTitle?: string;
+  // Document structure preferences
+  proposalDetailLevel?: 'specific' | 'expanded' | 'both';
+  includeCoverPage?: boolean;
+  includePresentationPage?: boolean;
+  includeBidSubmissionForm?: boolean;
+  includeBidderInfoForm?: boolean;
+  includeCompanyProfile?: boolean;
+  smartDocumentFiltering?: boolean;
+};
+
 export async function generateProposal(
   tenderDetails: string,
   requirements: string,
-  companyInfo?: { name?: string; address?: string; phone?: string; email?: string; website?: string; refNumber?: string; bio?: string; requiredDocuments?: string[]; formerClients?: { name: string; project: string }[]; pricingItems?: { name: string; description?: string; unit?: string; unit_price: number; currency?: string; category?: string; margin_pct?: number }[]; documents?: { name: string; doc_type: string; description?: string | null }[] },
+  companyInfo?: ExtendedCompanyInfo,
   proposalLength?: '1' | '10' | '20'
 ): Promise<string> {
   if (!hasGroqKey()) {
@@ -13,6 +45,190 @@ export async function generateProposal(
   }
 
   const co = companyInfo || {};
+  
+  // Determine detail level (default to 'both' if not specified)
+  const detailLevel = co.proposalDetailLevel || 'both';
+  
+  // Document structure flags (default all to true if not specified)
+  const includeCover = co.includeCoverPage ?? true;
+  const includePresentation = co.includePresentationPage ?? true;
+  const includeBidSubmission = co.includeBidSubmissionForm ?? true;
+  const includeBidderInfo = co.includeBidderInfoForm ?? true;
+  const includeCompanyProfile = co.includeCompanyProfile ?? true;
+  
+  // Build the structured proposal with separate pages
+  let fullProposal = '';
+  
+  // 1. COVER PAGE (if enabled)
+  if (includeCover) {
+    fullProposal += await generateCoverPage(tenderDetails, co);
+  }
+  
+  // 2. PRESENTATION PAGE (if enabled)
+  if (includePresentation) {
+    fullProposal += await generatePresentationPage(co, detailLevel);
+  }
+  
+  // 3. MAIN TENDER CONTENT
+  fullProposal += await generateMainTenderContent(tenderDetails, requirements, co, proposalLength, detailLevel);
+  
+  // 4. FINANCIAL PROPOSAL (if pricing items available)
+  if (co.pricingItems && co.pricingItems.length > 0) {
+    fullProposal += '\n\n' + await generateFinancialProposal(co);
+  }
+  
+  // 5. BID SUBMISSION FORM (if enabled)
+  if (includeBidSubmission) {
+    fullProposal += '\n\n' + await generateBidSubmissionForm(tenderDetails, co);
+  }
+  
+  // 6. BIDDER INFORMATION FORM (if enabled)
+  if (includeBidderInfo) {
+    fullProposal += '\n\n' + await generateBidderInfoForm(co);
+  }
+  
+  // 7. COMPANY PROFILE (if enabled AND not already included via presentation page)
+  // Only include if presentation page is disabled to avoid duplication
+  if (includeCompanyProfile && !includePresentation) {
+    fullProposal += '\n\n' + await generateCompanyProfile(co, detailLevel);
+  }
+  
+  return fullProposal;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HELPER FUNCTIONS FOR STRUCTURED DOCUMENT GENERATION
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function generateCoverPage(tenderDetails: string, co: ExtendedCompanyInfo): Promise<string> {
+  const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
+  const refNum = co.refNumber || `REF-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`;
+  
+  // Build signature section with actual images if available
+  let signatureSection = '';
+  if (co.signatureUrl || co.stampUrl) {
+    signatureSection = `\n\n**AUTHORIZED SIGNATORY:**\n\n`;
+    signatureSection += `${co.ownerName || 'Name: __________'}\n`;
+    signatureSection += `${co.ownerTitle || 'Title: __________'}\n\n`;
+    // Combine signature and stamp side by side on same line
+    if (co.signatureUrl && co.stampUrl) {
+      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n`;
+    } else if (co.signatureUrl) {
+      signatureSection += `![Signature](${co.signatureUrl})\n`;
+    } else if (co.stampUrl) {
+      signatureSection += `![Company Stamp](${co.stampUrl})\n`;
+    }
+    signatureSection += `\nDate: ${currentDate}\n`;
+  } else {
+    signatureSection = `\n\n**AUTHORIZED SIGNATORY:**\n\n${co.ownerName ? `Name: ${co.ownerName}` : 'Name: __________'}\n${co.ownerTitle ? `Title: ${co.ownerTitle}` : 'Title: __________'}\n\nSignature: __________\n\nDate: ${currentDate}\n`;
+  }
+  
+  return `TENDER SUBMISSION COVER PAGE
+
+**TENDER REFERENCE:**  
+${tenderDetails.split('\n')[0] || 'Tender Reference'}
+
+**SUBMISSION DATE:**  
+${currentDate}
+
+**PROPOSAL REFERENCE:**  
+${refNum}
+
+**SUBMITTED BY:**
+
+**${co.name || '[Your Organization Name]'}**
+
+${co.address || '[Address, Kigali, Rwanda]'}  
+Phone: ${co.phone || '[+250 XXX XXX XXX]'}  
+Email: ${co.email || '[email@company.rw]'}  
+Website: ${co.website || '[www.company.rw]'}
+
+**CONFIDENTIALITY NOTICE:**
+
+This document contains proprietary and confidential information. It is intended solely for the recipient organization and may not be disclosed to third parties without prior written consent.${signatureSection}
+
+---PAGE_BREAK---
+
+DECLARATION
+
+This proposal is submitted in response to the above-referenced tender. All information provided herein is true, accurate, and complete to the best of our knowledge. We understand that any misrepresentation may lead to disqualification or contract termination.
+
+We confirm our commitment to deliver all requirements as specified in the tender documentation, within the stated timeline and to the highest professional standards.${signatureSection}`;
+}
+
+async function generatePresentationPage(co: ExtendedCompanyInfo, detailLevel: string): Promise<string> {
+  const companyName = co.name || '[Your Organization Name]';
+  const bio = co.bio || 'We are a professional organization committed to delivering excellence in our field of expertise.';
+  
+  const detailInstruction = detailLevel === 'expanded' 
+    ? 'Write in a descriptive, narrative style with detailed explanations.'
+    : detailLevel === 'specific'
+    ? 'Be concise and focus on specific facts and numbers.'
+    : 'Mix descriptive content with specific facts and figures.';
+  
+  const prompt = `Write a professional company presentation page titled "WHO WE ARE" for ${companyName}.
+
+COMPANY BACKGROUND:
+${bio}
+
+${co.formerClients?.length ? `EXPERIENCE:
+The company has worked with: ${co.formerClients.map(c => c.name).join(', ')}` : ''}
+
+INSTRUCTIONS:
+- ${detailInstruction}
+- Include sections: Company Overview, Our Mission & Vision, Core Capabilities, Why Choose Us (3-5 key differentiators)
+- Use ONLY section titles without markdown symbols (no ##, no #)
+- Professional business tone
+- Length: 400-600 words
+- Do NOT use box-drawing characters or * for bullets — use only hyphen (-)
+- Do NOT output any markdown heading symbols
+- Do NOT repeat the title "WHO WE ARE" in your response - start directly with the content
+
+Format the response as plain text with section titles in bold and clear sections.`;
+
+  try {
+    const content = await callGroq({
+      model: GROQ_MODEL,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.7,
+      max_tokens: 1500,
+    });
+    // Strip any markdown heading symbols and remove any duplicate "WHO WE ARE" that might appear
+    const cleanContent = content.replace(/^#{1,6}\s+/gm, '').replace(/^WHO WE ARE\s*\n*/gm, '').trim();
+    return `---PAGE_BREAK---\n\nWHO WE ARE\n\n${cleanContent}`;
+  } catch (error) {
+    return `---PAGE_BREAK---\n\nWHO WE ARE
+
+${companyName} is a trusted partner committed to delivering exceptional results. Our experience, professionalism, and dedication to quality set us apart in the industry.
+
+**Company Overview**
+${bio}
+
+**Our Mission**
+To provide world-class solutions that exceed client expectations while maintaining the highest standards of integrity and professionalism.
+
+**Core Capabilities**
+- Extensive industry experience and proven track record
+- Qualified and certified professional team
+- Strong commitment to quality and timely delivery
+- Local expertise with international standards
+
+**Why Choose Us**
+- **Proven Excellence:** Consistent delivery of high-quality results
+- **Professional Team:** Qualified experts with deep industry knowledge
+- **Client-Focused:** Your success is our priority
+- **Reliability:** On-time, on-budget project completion`;
+  }
+}
+
+async function generateMainTenderContent(
+  tenderDetails: string,
+  requirements: string,
+  co: ExtendedCompanyInfo,
+  proposalLength?: '1' | '10' | '20',
+  detailLevel?: string
+): Promise<string> {
+  // This uses the existing proposal generation logic but adapted for detail level
 
   const bioSection = co.bio ? `\nCOMPANY BACKGROUND:\n${co.bio}` : '';
 
@@ -38,7 +254,7 @@ export async function generateProposal(
 
   // Certificates of completion / product attachments the company can submit
   const attachmentsSection = co.documents?.length
-    ? `\nCERTIFICATES & ATTACHMENTS AVAILABLE (mention the relevant ones as enclosures):\n${co.documents.map(d => `- ${d.doc_type === 'certificate' ? 'Certificate of Completion' : d.doc_type === 'client' ? 'Client Reference Document' : 'Product Attachment'}: ${d.name}${d.description ? ` — ${d.description}` : ''}`).join('\n')}`
+    ? `\nCERTIFICATES & ATTACHMENTS AVAILABLE (mention only the relevant ones as enclosures):\n${co.documents.map(d => `- ${d.doc_type === 'certificate' ? 'Certificate of Completion' : d.doc_type === 'client' ? 'Client Reference Document' : 'Product Attachment'}: ${d.name}${d.description ? ` — ${d.description}` : ''}`).join('\n')}`
     : '';
 
   const lengthGuide = proposalLength === '1'
@@ -67,7 +283,8 @@ ${requirements}
 
 Write a COMPREHENSIVE, FORMAL, PROFESSIONAL proposal. Length: ${lengthGuide} Use formal business English.
 
-STRICT FORMATTING RULES:
+CRITICAL FORMATTING RULES:
+- Do NOT use markdown heading symbols (#, ##, ###) — write section titles as plain bold text with blank lines
 - Do NOT use box-drawing characters anywhere
 - Do NOT use * for bullet points — use only hyphen (-) for all lists
 - Use only plain dashes (---) for section dividers
@@ -75,25 +292,24 @@ STRICT FORMATTING RULES:
   | Column 1 | Column 2 | Column 3 |
   |----------|----------|----------|
   | Data     | Data     | Data     |
-- Use ## for section headings, ### for sub-headings
-- Use **bold** for key terms only — do NOT start bullet lines with *
+- Use **bold** for section titles and key terms only — do NOT start bullet lines with *
 
 REQUIRED SECTIONS:
 
-## 1. EXECUTIVE SUMMARY
+**1. EXECUTIVE SUMMARY**
 Overview, 4 key value propositions as bullet points, summary of qualifications.
 
-## 2. UNDERSTANDING OF REQUIREMENTS
+**2. UNDERSTANDING OF REQUIREMENTS**
 Detailed analysis, client needs, alignment with Rwanda Vision 2050, challenges and solutions table:
 | Challenge | Our Solution | Expected Outcome |
 |-----------|-------------|-----------------|
 
-## 3. TECHNICAL APPROACH & METHODOLOGY
+**3. TECHNICAL APPROACH & METHODOLOGY**
 Step-by-step plan. Include PROJECT TIMELINE TABLE:
 | Phase | Key Activities | Duration | Deliverables |
 |-------|---------------|----------|--------------|
 
-## 4. ORGANIZATIONAL CAPACITY & EXPERIENCE
+**4. ORGANIZATIONAL CAPACITY & EXPERIENCE**
 Company background. Past projects table:
 | Project Name | Client | Value (RWF) | Duration | Outcome |
 |-------------|--------|-------------|----------|---------|
@@ -101,17 +317,17 @@ Key personnel table:
 | Role | Qualification | Years Experience |
 |------|---------------|-----------------|
 
-## 5. DELIVERABLES & TECHNICAL SPECIFICATIONS
+**5. DELIVERABLES & TECHNICAL SPECIFICATIONS**
 Deliverables table:
 | # | Deliverable | Specification | Timeline |
 |---|-------------|---------------|----------|
 
-## 6. PROJECT MANAGEMENT & TIMELINE
+**6. PROJECT MANAGEMENT & TIMELINE**
 Milestones table:
 | Milestone | Description | Target Week |
 |-----------|-------------|-------------|
 
-## 7. BUDGET & VALUE FOR MONEY
+**7. BUDGET & VALUE FOR MONEY**
 Cost breakdown table. If a PRICING CATALOGUE was provided above, use those exact prices for matching items and apply the listed margins.
 | Item | Description | Estimated Cost (RWF) |
 |------|-------------|---------------------|
@@ -119,32 +335,411 @@ Payment schedule table:
 | Payment | Trigger Milestone | Percentage |
 |---------|------------------|------------|
 
-## 8. COMPLIANCE & SUSTAINABILITY
+**8. COMPLIANCE & SUSTAINABILITY**
 Compliance checklist, environmental and social commitments.
 
-## 9. CONCLUSION
+**9. CONCLUSION**
 Reaffirm commitment, top 5 competitive advantages, call to action.
-If CERTIFICATES & ATTACHMENTS AVAILABLE were provided, finish with an "## ENCLOSURES" section listing them as documents to be attached to the submission.
+If CERTIFICATES & ATTACHMENTS AVAILABLE were provided, finish with an "ENCLOSURES" section listing them as documents to be attached to the submission.
 
-Write formally and persuasively with Rwanda-specific context. Every table must be properly formatted markdown.`;
+Write formally and persuasively with Rwanda-specific context. Every table must be properly formatted markdown. Do NOT use heading symbols.`;
 
 // For 1-page proposals, override the section list with a minimal structure
 const onePagePrompt = prompt.replace(
   /REQUIRED SECTIONS:[\s\S]*?Write formally and persuasively/,
-  `REQUIRED STRUCTURE (single page only — do NOT use multiple numbered sections, do NOT include any tables, do NOT include budget breakdowns):\n\n## 1. EXECUTIVE PROPOSAL\nA single heading covering: who you are (1-2 sentences), what you offer (2-3 sentences), 3 key value propositions as hyphen bullets, price summary in one sentence, and a closing commitment statement. That is all — keep it within the word limit.\n\nWrite formally and persuasively`
+  `REQUIRED STRUCTURE (single page only — do NOT use multiple numbered sections, do NOT include any tables, do NOT include budget breakdowns):\n\n**EXECUTIVE PROPOSAL**\nA single section covering: who you are (1-2 sentences), what you offer (2-3 sentences), 3 key value propositions as hyphen bullets, price summary in one sentence, and a closing commitment statement. That is all — keep it within the word limit.\n\nWrite formally and persuasively`
 );
 
   try {
-    return await callGroq({
+    const content = await callGroq({
       model: GROQ_MODEL,
       messages: [{ role: 'user', content: proposalLength === '1' ? onePagePrompt : prompt }],
       temperature: 0.7,
       max_tokens: maxTokens,
     });
+    // Strip any markdown heading symbols from the response
+    return `---PAGE_BREAK---\n\n${content.replace(/^#{1,6}\s+/gm, '')}`;
   } catch (error) {
     console.error('Error calling Groq API:', error);
-    return generateMockProposal(tenderDetails, requirements, companyInfo);
+    return `---PAGE_BREAK---\n\n${generateMockProposal(tenderDetails, requirements, co)}`;
   }
+}
+
+async function generateBidSubmissionForm(tenderDetails: string, co: ExtendedCompanyInfo): Promise<string> {
+  const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
+  const companyName = co.name || '[Your Organization Name]';
+  
+  // Build signature section with actual images if available
+  let signatureSection = '';
+  if (co.signatureUrl || co.stampUrl) {
+    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n`;
+    // Combine signature and stamp side by side on same line
+    if (co.signatureUrl && co.stampUrl) {
+      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n\n`;
+    } else if (co.signatureUrl) {
+      signatureSection += `![Signature](${co.signatureUrl})\n\n`;
+    } else if (co.stampUrl) {
+      signatureSection += `![Company Stamp](${co.stampUrl})\n\n`;
+    }
+    signatureSection += `**Date:** ${currentDate}\n`;
+  } else {
+    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
+  }
+  
+  return `---PAGE_BREAK---
+
+BID SUBMISSION FORM
+
+**To:** The Procurement Officer  
+**Subject:** Submission of Tender Proposal  
+**Tender Reference:** ${tenderDetails.split('\n')[0] || 'Tender Reference'}  
+**Date:** ${currentDate}
+
+We, the undersigned, offer to provide the goods, services, and/or works specified in the tender documents in full conformity with the requirements stated therein.
+
+**BIDDER DETAILS**
+
+**Company Name:** ${companyName}  
+**Physical Address:** ${co.address || '[Address, Kigali, Rwanda]'}  
+**Postal Address:** ${co.address || '[P.O. Box XXXX, Kigali]'}  
+**Telephone:** ${co.phone || '[+250 XXX XXX XXX]'}  
+**Email:** ${co.email || '[email@company.rw]'}  
+**Website:** ${co.website || '[www.company.rw]'}
+
+**BID VALIDITY**
+
+This bid shall remain valid and binding for a period of **90 days** from the date of bid submission, or as specified in the tender documentation.
+
+**DECLARATIONS**
+
+We hereby declare that:
+
+1. We have examined and have no reservations to the tender documents, including all addenda issued.
+2. We offer to execute the work in full conformity with the specifications and requirements.
+3. The total bid price is as stated in the financial proposal section.
+4. We undertake, if our bid is accepted, to commence and complete the work within the specified timeframe.
+5. We understand that you are not bound to accept the lowest or any bid you may receive.
+6. No conflict of interest exists between our company and the procuring entity or its employees.
+7. We have not been blacklisted or suspended from participating in public procurement.
+8. All information provided in this bid is true, accurate, and complete.
+
+**ACCEPTANCE**
+
+If our bid is accepted, we commit to:
+- Sign the contract within the specified period
+- Provide performance security as required
+- Commence work immediately upon contract signing
+- Deliver all requirements to the specified quality standards
+
+**AUTHORIZED SIGNATORY**
+
+${signatureSection}
+
+**FOR OFFICIAL USE ONLY**
+
+Received by: _____________________  Date: _____________________  Time: _____________________`;
+}
+
+async function generateFinancialProposal(co: ExtendedCompanyInfo): Promise<string> {
+  const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
+  const companyName = co.name || '[Your Organization Name]';
+  const currency = co.pricingItems?.[0]?.currency || 'RWF';
+  
+  // Build signature section with actual images if available
+  let signatureSection = '';
+  if (co.signatureUrl || co.stampUrl) {
+    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n`;
+    // Combine signature and stamp side by side on same line
+    if (co.signatureUrl && co.stampUrl) {
+      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n\n`;
+    } else if (co.signatureUrl) {
+      signatureSection += `![Signature](${co.signatureUrl})\n\n`;
+    } else if (co.stampUrl) {
+      signatureSection += `![Company Stamp](${co.stampUrl})\n\n`;
+    }
+    signatureSection += `**Date:** ${currentDate}\n`;
+  } else {
+    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
+  }
+  
+  // Build pricing table from pricing items
+  let pricingTable = '';
+  let totalCost = 0;
+  
+  if (co.pricingItems && co.pricingItems.length > 0) {
+    pricingTable = `| No. | Item Description | Unit | Quantity | Unit Price (${currency}) | Total Price (${currency}) |\n`;
+    pricingTable += `|-----|------------------|------|----------|--------------------------|---------------------------|\n`;
+    
+    co.pricingItems.forEach((item, index) => {
+      const margin = item.margin_pct || 0;
+      const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
+      const quantity = 1; // Default quantity, can be customized
+      const lineTotal = finalPrice * quantity;
+      totalCost += lineTotal;
+      
+      const description = item.description ? `${item.name} (${item.description})` : item.name;
+      const unit = item.unit || 'Unit';
+      
+      pricingTable += `| ${index + 1} | ${description} | ${unit} | ${quantity} | ${Math.round(finalPrice).toLocaleString()} | ${Math.round(lineTotal).toLocaleString()} |\n`;
+    });
+    
+    // Add subtotal, VAT, and total
+    const vat = totalCost * 0.18; // 18% VAT
+    const grandTotal = totalCost + vat;
+    
+    pricingTable += `| | | | | **Subtotal** | **${Math.round(totalCost).toLocaleString()}** |\n`;
+    pricingTable += `| | | | | **VAT (18%)** | **${Math.round(vat).toLocaleString()}** |\n`;
+    pricingTable += `| | | | | **GRAND TOTAL** | **${Math.round(grandTotal).toLocaleString()}** |\n`;
+  } else {
+    pricingTable = `| No. | Item Description | Unit | Quantity | Unit Price (${currency}) | Total Price (${currency}) |\n`;
+    pricingTable += `|-----|------------------|------|----------|--------------------------|---------------------------|\n`;
+    pricingTable += `| 1 | [Item Description] | [Unit] | [Qty] | [Unit Price] | [Total] |\n`;
+    pricingTable += `| | | | | **GRAND TOTAL** | **[Amount]** |\n`;
+  }
+  
+  return `---PAGE_BREAK---
+
+FINANCIAL PROPOSAL
+
+This financial proposal presents our cost breakdown for delivering the services outlined in the technical proposal. All prices are quoted in ${currency} and are valid for 90 days from the date of submission.
+
+**COST BREAKDOWN**
+
+${pricingTable}
+
+**PAYMENT TERMS**
+
+| Payment Stage | Milestone | Percentage | Amount (${currency}) |
+|---------------|-----------|------------|----------------------|
+| 1 | Contract Signing & Mobilization | 30% | ${totalCost > 0 ? Math.round(totalCost * 0.3).toLocaleString() : '[Amount]'} |
+| 2 | Mid-Project Review (50% Complete) | 40% | ${totalCost > 0 ? Math.round(totalCost * 0.4).toLocaleString() : '[Amount]'} |
+| 3 | Final Delivery & Acceptance | 30% | ${totalCost > 0 ? Math.round(totalCost * 0.3).toLocaleString() : '[Amount]'} |
+
+**NOTES:**
+
+- All prices are exclusive of VAT unless otherwise stated
+- Prices are fixed for the duration of the contract
+- Payment terms: Net 30 days from invoice date
+- Bank details will be provided upon contract award
+
+**PRICE VALIDITY**
+
+This financial proposal remains valid for **90 days** from the date of submission (${currentDate}).
+
+**AUTHORIZED SIGNATORY**
+
+${signatureSection}`;
+}
+
+async function generateBidderInfoForm(co: ExtendedCompanyInfo): Promise<string> {
+  const companyName = co.name || '[Your Organization Name]';
+  const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
+  
+  // Build signature section with actual images if available
+  let signatureSection = '';
+  if (co.signatureUrl || co.stampUrl) {
+    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n`;
+    // Combine signature and stamp side by side on same line
+    if (co.signatureUrl && co.stampUrl) {
+      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n\n`;
+    } else if (co.signatureUrl) {
+      signatureSection += `![Signature](${co.signatureUrl})\n\n`;
+    } else if (co.stampUrl) {
+      signatureSection += `![Company Stamp](${co.stampUrl})\n\n`;
+    }
+    signatureSection += `**Date:** ${currentDate}\n`;
+  } else {
+    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
+  }
+  
+  return `---PAGE_BREAK---
+
+BIDDER INFORMATION FORM
+
+This form must be completed in full and submitted with your tender proposal.
+
+**1. COMPANY LEGAL INFORMATION**
+
+**Full Legal Company Name:**  
+${companyName}
+
+${co.rdbNumber ? `**Company Registration Number (RDB):**  \n${co.rdbNumber}\n\n` : '**Company Registration Number (RDB):**  \n_____________________________________\n\n'}${co.tinNumber ? `**Tax Identification Number (TIN):**  \n${co.tinNumber}\n\n` : '**Tax Identification Number (TIN):**  \n_____________________________________\n\n'}${co.yearEstablished ? `**Date of Registration:**  \n${co.yearEstablished}\n\n` : '**Date of Registration:**  \n_____________________________________\n\n'}**Country of Registration:**  
+Rwanda
+
+${co.organizationType ? `**Type of Organization:**  \n${co.organizationType}\n\n` : '**Type of Organization:**  \n☐ Limited Company  ☐ Partnership  ☐ Sole Proprietorship  ☐ NGO  ☐ Other: __________\n\n'}**2. CONTACT INFORMATION**
+
+**Physical Address:**  
+${co.address || '[Street Address, District, Kigali, Rwanda]'}
+
+**Postal Address:**  
+${co.address || '[P.O. Box XXXX, Kigali, Rwanda]'}
+
+**Primary Phone:**  
+${co.phone || '[+250 XXX XXX XXX]'}
+
+**Alternative Phone:**  
+_____________________________________
+
+**Email Address:**  
+${co.email || '[email@company.rw]'}
+
+**Website:**  
+${co.website || '[www.company.rw]'}
+
+**3. AUTHORIZED REPRESENTATIVE**
+
+**Full Name:**  
+${co.ownerName || '_____________________________________'}
+
+**Position/Title:**  
+${co.ownerTitle || '_____________________________________'}
+
+**National ID Number:**  
+_____________________________________
+
+**Phone:**  
+${co.phone || '_____________________________________'}
+
+**Email:**  
+${co.email || '_____________________________________'}
+
+**Power of Attorney:** ☐ Attached  ☐ Not Required
+
+**4. DECLARATION**
+
+I declare that all information provided in this form is true, accurate, and complete to the best of my knowledge. I understand that any false or misleading information may result in disqualification or contract termination.
+
+**Authorized Signatory:**
+
+${signatureSection}`;
+}
+
+async function generateCompanyProfile(co: ExtendedCompanyInfo, detailLevel: string): Promise<string> {
+  const companyName = co.name || '[Your Organization Name]';
+  const bio = co.bio || 'Professional organization with extensive experience in our field.';
+  const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
+  
+  const clientsList = co.formerClients?.length
+    ? co.formerClients.map(c => `- **${c.name}**${c.project ? `: ${c.project}` : ''}`).join('\n')
+    : '- [Client examples to be listed]';
+  
+  const docsList = co.requiredDocuments?.length
+    ? co.requiredDocuments.map(d => `- ${d}`).join('\n')
+    : '- Company registration certificate\n- Tax clearance certificate\n- Professional licenses';
+  
+  const detailMultiplier = detailLevel === 'expanded' ? 1.5 : detailLevel === 'specific' ? 0.7 : 1;
+  
+  // Build signature section with actual images if available
+  let signatureSection = '';
+  if (co.signatureUrl || co.stampUrl) {
+    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n`;
+    // Combine signature and stamp side by side on same line
+    if (co.signatureUrl && co.stampUrl) {
+      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n\n`;
+    } else if (co.signatureUrl) {
+      signatureSection += `![Signature](${co.signatureUrl})\n\n`;
+    } else if (co.stampUrl) {
+      signatureSection += `![Company Stamp](${co.stampUrl})\n\n`;
+    }
+    signatureSection += `**Date:** ${currentDate}\n`;
+  } else {
+    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
+  }
+  
+  return `---PAGE_BREAK---
+
+COMPANY PROFILE
+
+**${companyName}**
+
+**COMPANY OVERVIEW**
+
+${bio}
+
+${co.yearEstablished ? `**Established:** ${co.yearEstablished}` : ''}  
+${co.rdbNumber ? `**Registration:** RDB Registration No. ${co.rdbNumber}` : ''}  
+**Location:** ${co.address || '[Address, Kigali, Rwanda]'}  
+**Contact:** ${co.phone || '[Phone]'} | ${co.email || '[Email]'}
+
+**OUR MISSION**
+
+To deliver exceptional solutions that exceed client expectations while maintaining the highest standards of quality, professionalism, and integrity.
+
+**OUR VISION**
+
+To be a leading provider of professional services in Rwanda and the East African region, recognized for excellence, innovation, and reliability.
+
+**CORE COMPETENCIES**
+
+**Technical Expertise:**  
+${detailLevel === 'expanded' 
+  ? 'We bring deep expertise across multiple domains, with specialized knowledge in key technical areas. Our team combines international best practices with local market understanding to deliver solutions that are both world-class and contextually appropriate for the Rwandan market.'
+  : 'Specialized technical knowledge and proven expertise in delivering professional solutions.'}
+
+**Quality Assurance:**  
+${detailLevel === 'expanded'
+  ? 'Our ISO-certified quality management systems ensure consistent delivery of high-standard outputs. Every project undergoes rigorous quality checks at multiple stages, from initial planning through final delivery.'
+  : 'ISO-certified quality management ensuring consistent high-standard delivery.'}
+
+**Project Management:**  
+${detailLevel === 'expanded'
+  ? 'PMP-certified project managers with proven track records lead all our engagements, ensuring on-time, on-budget delivery through systematic planning, execution monitoring, and risk management.'
+  : 'PMP-certified managers ensuring on-time, on-budget delivery.'}
+
+**KEY PERSONNEL**
+
+Our team comprises highly qualified professionals with extensive industry experience:
+
+- **Project Managers:** PMP/PRINCE2 certified with 10+ years experience
+- **Technical Specialists:** Advanced degrees and professional certifications
+- **Quality Assurance:** ISO lead auditors and certified inspectors
+- **Support Staff:** Trained administrative and logistics personnel
+
+**PAST PERFORMANCE & CLIENT REFERENCES**
+
+${clientsList}
+
+${detailLevel !== 'specific' ? '\nOur successful track record demonstrates our capability to deliver projects of varying scale and complexity, consistently meeting or exceeding client expectations.' : ''}
+
+**EQUIPMENT & FACILITIES**
+
+${detailLevel === 'specific' 
+  ? 'Modern equipment and facilities to support all project requirements. Full inventory available upon request.'
+  : detailLevel === 'expanded'
+  ? 'We maintain a comprehensive inventory of modern equipment and facilities to support all project requirements. Our head office in Kigali is equipped with state-of-the-art technology and infrastructure, and we have the capacity to mobilize additional resources as needed for large-scale projects. All equipment is regularly maintained and calibrated to ensure optimal performance.'
+  : 'Modern equipment and facilities, including up-to-date technology and infrastructure. Additional resources can be mobilized as needed.'}
+
+**FINANCIAL CAPACITY**
+
+${detailLevel === 'specific'
+  ? '- Stable financial position with consistent growth\n- Access to working capital and credit facilities\n- Audited financial statements available upon request'
+  : detailLevel === 'expanded'
+  ? 'Our strong financial position enables us to undertake projects of significant scale and complexity. With consistent revenue growth and access to substantial working capital through established banking relationships, we have the financial capacity to meet all contractual obligations. Our audited financial statements demonstrate stable financial health and sound business management over multiple years, providing assurance of our ability to complete projects as contracted.'
+  : 'Strong financial position with proven stability. Access to working capital and credit facilities ensures capacity to meet all contractual obligations. Audited financial statements demonstrate consistent growth and sound financial management.'}
+
+**WHY CHOOSE US**
+
+1. **Proven Track Record:** Consistent delivery of successful projects across multiple sectors
+2. **Quality Focus:** ISO-certified processes ensuring excellence at every stage
+3. **Experienced Team:** Qualified professionals with deep expertise
+4. **Local Knowledge:** Understanding of Rwanda's regulatory and business environment
+5. **Reliability:** Commitment to on-time, on-budget project completion
+6. **Client Satisfaction:** Long-term relationships based on trust and results
+
+**COMMITMENT TO EXCELLENCE**
+
+${companyName} is committed to maintaining the highest professional standards in all our engagements. We believe in building long-term partnerships with our clients based on trust, transparency, and consistent delivery of exceptional results.
+
+**For more information:**
+
+${companyName}  
+${co.address || '[Address]'}  
+${co.phone || '[Phone]'} | ${co.email || '[Email]'}  
+${co.website || '[Website]'}
+
+**Authorized by:**
+
+${signatureSection}`;
 }
 
 function generateMockProposal(
@@ -167,8 +762,6 @@ function generateMockProposal(
 **Email:** ${co.email || '[company@email.com]'}
 **Website:** ${co.website || '[www.yourcompany.rw]'}
 
----
-
 ## 1. EXECUTIVE SUMMARY
 
 We are pleased to submit this comprehensive proposal in response to the above-referenced tender. ${co.name || 'Our organization'} brings extensive experience, proven capabilities, and an unwavering commitment to delivering exceptional results that exceed client expectations.
@@ -179,8 +772,6 @@ We are pleased to submit this comprehensive proposal in response to the above-re
 - **LOCAL EXPERTISE:** Deep understanding of Rwanda's regulatory environment, procurement standards, and development priorities, ensuring seamless project execution.
 - **TECHNICAL EXCELLENCE:** Certified professionals with international qualifications and local experience, equipped with cutting-edge tools and methodologies.
 - **COMMITMENT TO QUALITY:** ISO-certified quality management systems ensuring consistent delivery of high-standard outputs that meet or exceed all specifications.
-
----
 
 ## 2. UNDERSTANDING OF REQUIREMENTS
 
@@ -200,8 +791,6 @@ We have thoroughly analyzed the tender documentation and identified the followin
 - Support for local content and capacity building initiatives
 - Promotion of sustainable and environmentally responsible practices
 
----
-
 ## 3. TECHNICAL APPROACH & METHODOLOGY
 
 Our implementation is based on internationally recognized project management methodologies adapted to Rwanda's specific context.
@@ -217,8 +806,6 @@ Our implementation is based on internationally recognized project management met
 - Three-tier quality control: self-inspection, peer review, independent audit
 - Regular audits by certified QA personnel
 - Third-party testing and certification where required
-
----
 
 ## 4. ORGANIZATIONAL CAPACITY & RELEVANT EXPERIENCE
 
@@ -248,8 +835,6 @@ ${co.name || 'Our organization'} is a registered and licensed entity in Rwanda w
 - RSSB Compliance Certificate
 - Professional Indemnity Insurance
 
----
-
 ## 5. DELIVERABLES & TECHNICAL SPECIFICATIONS
 
 | # | Deliverable | Specification | Timeline |
@@ -260,8 +845,6 @@ ${co.name || 'Our organization'} is a registered and licensed entity in Rwanda w
 | 4 | Final Implementation Report | Comprehensive, bilingual (EN/Kinyarwanda) | End of Week 11 |
 | 5 | Training Materials & Certificates | Accessible formats, certified completion | End of Week 12 |
 | 6 | Operation & Maintenance Manuals | Full technical documentation | End of Week 12 |
-
----
 
 ## 6. PROJECT MANAGEMENT & TIMELINE
 
@@ -277,8 +860,6 @@ ${co.name || 'Our organization'} is a registered and licensed entity in Rwanda w
 - Weekly progress reports submitted every Friday
 - Bi-weekly coordination meetings with client representatives
 - 24/7 emergency contact availability for critical issues
-
----
 
 ## 7. BUDGET & VALUE FOR MONEY
 
@@ -305,8 +886,6 @@ ${co.name || 'Our organization'} is a registered and licensed entity in Rwanda w
 
 **Value-Added Services (at no extra cost):** Extended 6-month post-delivery support, comprehensive training, digital project documentation.
 
----
-
 ## 8. COMPLIANCE & SUSTAINABILITY
 
 **Regulatory Compliance:**
@@ -321,8 +900,6 @@ ${co.name || 'Our organization'} is a registered and licensed entity in Rwanda w
 - Waste management and energy-efficient practices
 - Community engagement and stakeholder consultation throughout
 
----
-
 ## 9. CONCLUSION
 
 ${co.name || 'Our organization'} is uniquely positioned to deliver this project with excellence. Our top competitive advantages are:
@@ -334,8 +911,6 @@ ${co.name || 'Our organization'} is uniquely positioned to deliver this project 
 5. Genuine commitment to local content, capacity building, and sustainability
 
 We commit to delivering all project components within the specified timeline, maintaining the highest quality standards, and ensuring transparent communication throughout. We look forward to the opportunity to partner with you on this important initiative.
-
----
 
 ## 10. MANDATORY SUPPORTING DOCUMENTS CHECKLIST
 
@@ -353,8 +928,6 @@ We commit to delivering all project components within the specified timeline, ma
 | 10 | List of Similar Projects with Reference Letters | [ ] Attached |
 | 11 | Sworn Affidavit of No Conflict of Interest | [ ] Attached |
 | 12 | Anti-Corruption Declaration | [ ] Attached |
-
----
 
 ## 11. DECLARATION & AUTHORIZED SIGNATURES
 
@@ -385,8 +958,6 @@ Date:           _________________________________________
 Primary Contact: _________________________________________
 Mobile:          _________________________________________
 Email:           _________________________________________
-
----
 
 Respectfully submitted,
 
@@ -467,5 +1038,100 @@ If no missing items are found, respond with: []`;
   } catch (error) {
     console.error('extractMissingItems error:', error);
     return [];
+  }
+}
+
+/**
+ * Filter documents based on tender requirements using AI.
+ * Returns only documents that are specifically mentioned or relevant to the tender.
+ * 
+ * @param tenderDetails - Full tender details text
+ * @param requirements - Tender requirements text
+ * @param availableDocuments - All documents available to the company
+ * @param smartFiltering - Whether to use AI filtering (if false, returns all documents)
+ * @returns Filtered array of relevant documents
+ */
+export async function filterRequiredDocuments(
+  tenderDetails: string,
+  requirements: string,
+  availableDocuments: { name: string; doc_type: string; description?: string | null }[],
+  smartFiltering: boolean = true
+): Promise<{ name: string; doc_type: string; description?: string | null }[]> {
+  // If smart filtering is disabled, return all documents
+  if (!smartFiltering || !availableDocuments?.length) {
+    return availableDocuments || [];
+  }
+
+  // If no AI key, return all documents
+  if (!hasGroqKey()) {
+    return availableDocuments;
+  }
+
+  const docsList = availableDocuments.map((d, i) => 
+    `${i + 1}. ${d.name} (Type: ${d.doc_type})${d.description ? ` - ${d.description}` : ''}`
+  ).join('\n');
+
+  const prompt = `You are a procurement compliance expert. Analyze the tender requirements and identify which documents from the available list are specifically required or highly relevant.
+
+TENDER DETAILS:
+${tenderDetails}
+
+TENDER REQUIREMENTS:
+${requirements}
+
+AVAILABLE DOCUMENTS:
+${docsList}
+
+TASK: Return ONLY the documents that are:
+1. Explicitly mentioned or required in the tender documentation
+2. Commonly required for this type of tender (e.g., tax clearance, company registration for most tenders)
+3. Directly relevant to meeting compliance or technical requirements
+
+DO NOT include documents that are:
+- Not mentioned and not standard requirements
+- Product-specific when the tender doesn't request those products
+- Client references when not specifically requested
+- Certifications for capabilities not needed in this tender
+
+Respond with ONLY a JSON array of document indices (1-based). For example: [1, 3, 5, 7]
+If all documents are relevant, return all indices.
+If no documents are specifically required, return: []`;
+
+  try {
+    const raw = await callGroq({
+      model: GROQ_MODEL,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.2,
+      max_tokens: 500,
+    });
+
+    // Parse the JSON response — strip any markdown fences if present
+    let cleaned = raw.trim();
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
+    }
+
+    const parsed = JSON.parse(cleaned);
+    if (!Array.isArray(parsed)) {
+      console.warn('Invalid response from document filtering AI, returning all documents');
+      return availableDocuments;
+    }
+
+    // Convert 1-based indices to actual documents
+    const filteredDocs = parsed
+      .filter((idx: any) => typeof idx === 'number' && idx >= 1 && idx <= availableDocuments.length)
+      .map((idx: number) => availableDocuments[idx - 1]);
+
+    // If filtering resulted in empty array but we have documents, return all as fallback
+    if (filteredDocs.length === 0 && availableDocuments.length > 0) {
+      console.warn('Document filtering returned empty, using all documents as fallback');
+      return availableDocuments;
+    }
+
+    return filteredDocs;
+  } catch (error) {
+    console.error('filterRequiredDocuments error:', error);
+    // On error, return all documents as safe fallback
+    return availableDocuments;
   }
 }

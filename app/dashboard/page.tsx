@@ -5,6 +5,9 @@ import { Tender } from '@/lib/scraper';
 import { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType } from 'docx';
 import { saveAs } from 'file-saver';
 import PreFlightModal from '@/components/PreFlightModal';
+import OnboardingModal from '@/components/OnboardingModal';
+import OnboardingReminderModal from '@/components/OnboardingReminderModal';
+import SendEmailModal from '@/components/SendEmailModal';
 
 // ─── DOCX image helpers ───────────────────────────────────────────────────────
 const TNR = 'Times New Roman';
@@ -130,13 +133,13 @@ function boldParas(line: string): TextRun[] {
 
 // -- Markdown → DOCX ----------------------------------------------------------
 async function downloadDocx(markdown: string, title: string) {
-  // Fetch full profile including logo + template settings
+  // Fetch full profile including logo + template settings + stamp
   const { supabase: sb } = await import('@/lib/supabase');
   const { data: { user } } = await sb.auth.getUser();
   let p: any = null;
   if (user) {
     const { data, error } = await sb.from('profiles')
-      .select('logo_url,signature_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_template,proposal_header_accent_color,proposal_header_image_url,proposal_header_text,proposal_footer_text')
+      .select('logo_url,signature_url,stamp_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_template,proposal_header_accent_color,proposal_header_image_url,proposal_header_text,proposal_footer_text')
       .eq('id', user.id).single();
     if (data) p = data;
     else if (error && /column/i.test(error.message || '')) {
@@ -149,6 +152,7 @@ async function downloadDocx(markdown: string, title: string) {
 
   const logoUrl            = p?.logo_url || '';
   const sigUrl             = p?.signature_url || '';
+  const stampUrl           = p?.stamp_url || '';
   const companyName        = p?.company_name || '';
   const companyAddress     = p?.company_address || '';
   const companyPhone       = p?.company_phone || '';
@@ -170,58 +174,174 @@ async function downloadDocx(markdown: string, title: string) {
   children.push(...hdr);
   children.push(new Paragraph({ text: '', spacing: { after: 240 } }));
 
-  // ── Body ─────────────────────────────────────────────────────
-  const lines = markdown.split('\n');
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
+  // ── Body (split by PAGE_BREAK) ───────────────────────────────
+  const pages = markdown.split('---PAGE_BREAK---');
+  
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
+    const pageContent = pages[pageIdx].trim();
+    const lines = pageContent.split('\n');
+    let i = 0;
+    
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
 
-    // Table
-    if (line.trim().startsWith('|') && lines[i + 1]?.trim().startsWith('|---')) {
-      const hdrs = line.trim().split('|').filter(Boolean).map(s => s.trim());
-      const rows: string[][] = [];
-      i += 2;
-      while (i < lines.length && lines[i].trim().startsWith('|')) {
-        rows.push(lines[i].trim().split('|').filter(Boolean).map(s => s.trim()));
-        i++;
+      // Skip empty lines at start
+      if (!trimmed && i === 0) { i++; continue; }
+
+      // Handle image markdown ![alt](url) - check for consecutive images to place side by side
+      if (trimmed.match(/^!\[.*\]\(.+\)$/)) {
+        // Check if this line contains multiple images (side by side format)
+        const imagesOnLine = trimmed.match(/!\[([^\]]*)\]\(([^)]+)\)/g);
+        
+        if (imagesOnLine && imagesOnLine.length > 1) {
+          // Multiple images on same line - place them side by side in a table
+          const imageCells: TableCell[] = [];
+          
+          for (const imgMatch of imagesOnLine) {
+            const urlMatch = imgMatch.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+            if (urlMatch) {
+              const imgUrl = urlMatch[2];
+              try {
+                const buf = await fetchBuf(imgUrl);
+                if (buf) {
+                  const imgType = detectImgType(buf);
+                  const nat = await getImgDims(buf);
+                  const { width, height } = nat ? scaleFit(nat.width, nat.height, 180, 90) : { width: 160, height: 70 };
+                  imageCells.push(new TableCell({
+                    borders: { top: { style: BorderStyle.NONE, size: 0 }, bottom: { style: BorderStyle.NONE, size: 0 }, left: { style: BorderStyle.NONE, size: 0 }, right: { style: BorderStyle.NONE, size: 0 } },
+                    children: [new Paragraph({
+                      alignment: AlignmentType.LEFT,
+                      children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
+                    })],
+                  }));
+                }
+              } catch (err) {
+                console.error('Failed to load image:', imgUrl, err);
+              }
+            }
+          }
+          
+          if (imageCells.length > 0) {
+            children.push(new Table({
+              width: { size: 100, type: WidthType.PERCENTAGE },
+              rows: [new TableRow({ children: imageCells })],
+            }));
+            children.push(new Paragraph({ text: '', spacing: { after: 60 } }));
+          }
+          i++;
+          continue;
+        }
+        
+        // Collect consecutive images (single image per line - stack vertically)
+        const imageLines: string[] = [line];
+        let j = i + 1;
+        while (j < lines.length && lines[j].trim().match(/^!\[.*\]\(.+\)$/)) {
+          imageLines.push(lines[j]);
+          j++;
+        }
+        
+        // Process all images and stack them vertically
+        let successfulImages = 0;
+        for (const imgLine of imageLines) {
+          const match = imgLine.trim().match(/!\[([^\]]*)\]\(([^)]+)\)/);
+          if (match) {
+            const [, , imgUrl] = match;
+            try {
+              const buf = await fetchBuf(imgUrl);
+              if (buf) {
+                const imgType = detectImgType(buf);
+                const nat = await getImgDims(buf);
+                const { width, height } = nat ? scaleFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
+                children.push(new Paragraph({
+                  alignment: AlignmentType.LEFT,
+                  children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
+                  spacing: { after: successfulImages < imageLines.length - 1 ? 20 : 60 },
+                }));
+                successfulImages++;
+              }
+            } catch (err) {
+              console.error('Failed to load image:', imgUrl, err);
+            }
+          }
+        }
+        
+        i = j;
+        continue;
       }
-      children.push(new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        rows: [
-          new TableRow({ tableHeader: true, children: hdrs.map(h => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'D9D9D9' }, children: [new Paragraph({ children: [new TextRun({ text: h.replace(/\*\*/g, '').replace(/\*/g, ''), bold: true, color: BLACK, size: 20, font: TNR })] })] })) }),
-          ...rows.map(row => new TableRow({ children: row.map(cell => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' }, children: [new Paragraph({ children: [new TextRun({ text: cell.replace(/\*\*/g, '').replace(/\*/g, ''), size: 20, color: BLACK, font: TNR })] })] })) })),
-        ],
-      }));
-      children.push(new Paragraph({ text: '' }));
-      continue;
-    }
 
-    if (line.startsWith('## '))       { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(3).replace(/\*\*/g, '').trim(), bold: true, size: H2_SIZE, color: BLACK, font: TNR })], spacing: { before: 320, after: 120 } })); }
-    else if (line.startsWith('### ')) { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(4).replace(/\*\*/g, '').trim(), bold: true, size: H3_SIZE, color: BLACK, font: TNR })], spacing: { before: 200, after: 80 } })); }
-    else if (line.startsWith('# '))  { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(2).replace(/\*\*/g, '').trim(), bold: true, size: 28, color: BLACK, font: TNR })], spacing: { before: 400, after: 160 } })); }
-    else if (/^[-*]{3,}$/.test(line.trim())) { children.push(new Paragraph({ text: '', spacing: { after: 80 } })); }
-    else if (line.trim() === '')     { children.push(new Paragraph({ text: '', spacing: { after: 60 } })); }
-    else {
-      const bm = line.match(/^[*-]\s+(.+)/);
-      if (bm) children.push(new Paragraph({ bullet: { level: 0 }, children: boldParas(bm[1]), spacing: { after: 60 } }));
-      else    children.push(new Paragraph({ children: boldParas(line), spacing: { after: 80 } }));
+      // Table
+      if (trimmed.startsWith('|') && lines[i + 1]?.trim().startsWith('|---')) {
+        const hdrs = trimmed.split('|').filter(Boolean).map(s => s.trim());
+        const rows: string[][] = [];
+        i += 2;
+        while (i < lines.length && lines[i].trim().startsWith('|')) {
+          rows.push(lines[i].trim().split('|').filter(Boolean).map(s => s.trim()));
+          i++;
+        }
+        children.push(new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: [
+            new TableRow({ tableHeader: true, children: hdrs.map(h => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'D9D9D9' }, children: [new Paragraph({ children: [new TextRun({ text: h.replace(/\*\*/g, '').replace(/\*/g, ''), bold: true, color: BLACK, size: 20, font: TNR })] })] })) }),
+            ...rows.map(row => new TableRow({ children: row.map(cell => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' }, children: [new Paragraph({ children: [new TextRun({ text: cell.replace(/\*\*/g, '').replace(/\*/g, ''), size: 20, color: BLACK, font: TNR })] })] })) })),
+          ],
+        }));
+        children.push(new Paragraph({ text: '' }));
+        continue;
+      }
+
+      if (line.startsWith('#### '))      { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(5).replace(/\*\*/g, '').replace(/\*/g, '').replace(/#/g, '').trim(), bold: true, size: H3_SIZE, color: BLACK, font: TNR })], spacing: { before: 200, after: 80 } })); }
+      else if (line.startsWith('### ')) { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(4).replace(/\*\*/g, '').replace(/\*/g, '').replace(/#/g, '').trim(), bold: true, size: H3_SIZE, color: BLACK, font: TNR })], spacing: { before: 200, after: 80 } })); }
+      else if (line.startsWith('## '))  { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(3).replace(/\*\*/g, '').replace(/\*/g, '').replace(/#/g, '').trim(), bold: true, size: H2_SIZE, color: BLACK, font: TNR })], spacing: { before: 320, after: 120 } })); }
+      else if (line.startsWith('# '))   { children.push(new Paragraph({ children: [new TextRun({ text: line.slice(2).replace(/\*\*/g, '').replace(/\*/g, '').replace(/#/g, '').trim(), bold: true, size: 28, color: BLACK, font: TNR })], spacing: { before: 400, after: 160 } })); }
+      else if (/^[-*]{3,}$/.test(trimmed)) { children.push(new Paragraph({ text: '___________________________________________', spacing: { after: 80 } })); }
+      else if (trimmed === '')     { children.push(new Paragraph({ text: '', spacing: { after: 60 } })); }
+      else {
+        const bm = line.match(/^[*-]\s+(.+)/);
+        // Strip any remaining image markdown or PAGE_BREAK markers before adding as text
+        const cleanLine = line.replace(/!\[([^\]]*)\]\([^)]+\)/g, '').replace(/---PAGE_BREAK---/g, '');
+        if (bm) children.push(new Paragraph({ bullet: { level: 0 }, children: boldParas(bm[1]), spacing: { after: 60 } }));
+        else if (cleanLine.trim()) children.push(new Paragraph({ children: boldParas(cleanLine), spacing: { after: 80 } }));
+      }
+      i++;
     }
-    i++;
+    
+    // Add page break after each page except the last one
+    if (pageIdx < pages.length - 1) {
+      children.push(new Paragraph({ 
+        text: '', 
+        spacing: { before: 480, after: 0 },
+        pageBreakBefore: true 
+      }));
+    }
   }
 
   // ── Footer ───────────────────────────────────────────────────
   children.push(new Paragraph({ text: '', spacing: { before: 480 } }));
   if (companyName) children.push(new Paragraph({ children: [new TextRun({ text: companyName, bold: true, size: BODY_SIZE, color: BLACK, font: TNR })], spacing: { after: 40 } }));
   children.push(new Paragraph({ children: [new TextRun({ text: 'Authorized Signatory', size: 20, color: BLACK, font: TNR })], spacing: { after: 120 } }));
+  
+  // Add signature and stamp from database in footer
   if (sigUrl) {
     const buf = await fetchBuf(sigUrl);
     if (buf) {
       const imgType = detectImgType(buf);
       const nat = await getImgDims(buf);
       const { width, height } = nat ? scaleFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
-      children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: 60 } }));
+      children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: 60, after: stampUrl ? 20 : 60 } }));
     }
   }
+  
+  if (stampUrl) {
+    const buf = await fetchBuf(stampUrl);
+    if (buf) {
+      const imgType = detectImgType(buf);
+      const nat = await getImgDims(buf);
+      const { width, height } = nat ? scaleFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
+      children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: sigUrl ? 0 : 60, after: 60 } }));
+    }
+  }
+  
   if (footerText) {
     for (const ftLine of footerText.split('\n').filter((l: string) => l.trim())) {
       children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: ftLine.trim(), size: 18, color: '555555', font: TNR, italics: true })], spacing: { before: 240, after: 40 }, border: { top: { style: 'single', size: 6, color: '999999', space: 4 } } }));
@@ -238,15 +358,19 @@ async function downloadDocx(markdown: string, title: string) {
 // -- Clean markdown line -------------------------------------------------------
 function cleanLine(text: string): string {
   return text
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/_([^_]+)_/g, '$1')
-    .replace(/^-{3,}$/, '')
-    .replace(/\*\*/g, '').replace(/##/g, '').replace(/__/g, '')
+    .replace(/^#{1,6}\s+/, '')  // Remove # headers
+    .replace(/\*\*([^*]+)\*\*/g, '$1')  // Remove ** bold
+    .replace(/\*([^*]+)\*/g, '$1')  // Remove * italic
+    .replace(/__([^_]+)__/g, '$1')  // Remove __ bold
+    .replace(/_([^_]+)_/g, '$1')  // Remove _ italic
+    .replace(/^-{3,}$/, '___________________________________________')  // Replace --- with underscores
+    .replace(/^[*]{3,}$/, '___________________________________________')  // Replace *** with underscores
+    .replace(/\*\*/g, '')  // Remove any remaining **
+    .replace(/##/g, '')  // Remove any remaining ##
+    .replace(/#/g, '')  // Remove any remaining #
+    .replace(/\*/g, '')  // Remove any remaining *
     // eslint-disable-next-line no-misleading-character-class
-    .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{1F300}-\u{1F9FF}]/gu, '')
+    .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{1F300}-\u{1F9FF}]/gu, '')  // Remove emojis
     .trim();
 }
 
@@ -356,9 +480,26 @@ function TenderCard({
 
   return (
     <article
-      className={`rounded-2xl p-4 transition-all duration-150 ${selected ? 'bg-[#F5F7FA]' : 'bg-white hover:bg-[#F5F7FA]'}`}
-      style={{ boxShadow: selected ? '0 0 0 2px #0083FF, 0 4px 16px rgba(15,23,42,0.12)' : '0 2px 12px rgba(15,23,42,0.10), 0 1px 4px rgba(15,23,42,0.06), 0 0 0 1px rgba(15,23,42,0.04)' }}
+      className={`rounded-2xl p-4 transition-all duration-150 ${selected || generating ? 'bg-[#F5F7FA]' : 'bg-white hover:bg-[#F5F7FA]'} ${(selected || generating) ? 'relative overflow-hidden' : ''}`}
+      style={{ 
+        boxShadow: (selected || generating) 
+          ? '0 4px 16px rgba(15,23,42,0.12)' 
+          : '0 2px 12px rgba(15,23,42,0.10), 0 1px 4px rgba(15,23,42,0.06), 0 0 0 1px rgba(15,23,42,0.04)' 
+      }}
     >
+      {(selected || generating) && (
+        <div 
+          className="absolute inset-0 rounded-2xl pointer-events-none"
+          style={{
+            padding: '2px',
+            background: 'linear-gradient(135deg, #3b82f6 0%, #a855f7 100%)',
+            mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+            maskComposite: 'exclude',
+            WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+            WebkitMaskComposite: 'xor'
+          }}
+        />
+      )}
       {/* Top row */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -732,9 +873,6 @@ function ProposalStudio({
           </svg>
         </div>
         <p className="font-semibold text-[14px] text-[#475569] mb-1">Click a tender to generate a proposal</p>
-        <p className="text-[12px] text-[#94A3B8] max-w-[270px] leading-relaxed">
-          Select any tender on the left and click Generate to draft a tailored technical &amp; financial bid.
-        </p>
       </div>
     );
   }
@@ -743,7 +881,7 @@ function ProposalStudio({
   if (generating) {
     return (
       <div className="flex-1 overflow-y-auto p-5 space-y-4">
-        <div className="p-3.5 rounded-2xl bg-white border border-[#0F172A] flex items-center justify-between">
+        <div className="p-3.5 rounded-2xl bg-blue-50 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-[#0F172A] animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
@@ -752,11 +890,15 @@ function ProposalStudio({
           </div>
           <span className="font-mono text-[11px] font-bold text-[#0F172A] tabular-nums">{streamPct}%</span>
         </div>
-        <div className="p-4 rounded-2xl bg-[#F5F7FA] border border-[#CBD5E1] space-y-2.5">
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-green-100 via-purple-100 to-blue-100 space-y-2.5 animate-gradient-x">
           <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#475569] font-bold">Drafting executive response</p>
           <p className="text-[12.5px] text-[#0F172A] leading-relaxed min-h-[96px]">
             {selectedTender ? `Preparing bid for: ${selectedTender.title?.slice(0, 80)}` : 'Generating proposal'}
-            <span className="inline-block w-2 h-4 bg-[#0083FF] ml-1 animate-pulse align-middle rounded-sm" />
+            <span className="inline-flex gap-1 ml-2 align-middle">
+              <span className="w-1.5 h-1.5 bg-[#0083FF] rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+              <span className="w-1.5 h-1.5 bg-[#0083FF] rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+              <span className="w-1.5 h-1.5 bg-[#0083FF] rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+            </span>
           </p>
         </div>
       </div>
@@ -902,6 +1044,8 @@ function DashboardContent() {
   const [customText, setCustomText] = useState('');
   const [customGenerating, setCustomGenerating] = useState(false);
   const [customProposal, setCustomProposal] = useState('');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [emailTarget, setEmailTarget] = useState<{ id: string; tender_name: string; content: string; created_at: string } | null>(null);
   const [customChatInput, setCustomChatInput] = useState('');
   const [customChatLoading, setCustomChatLoading] = useState(false);
 
@@ -953,6 +1097,13 @@ function DashboardContent() {
   const [unreadQuotes, setUnreadQuotes]             = useState(0);
   const [submittedQuotes, setSubmittedQuotes]       = useState<{ id: string; title: string; supplier_name: string | null; responded_at: string | null }[]>([]);
 
+  // Onboarding
+  const [userId, setUserId]                         = useState('');
+  const [showOnboarding, setShowOnboarding]         = useState(false);
+  const [onboardingStep, setOnboardingStep]         = useState<string | undefined>(undefined);
+  const [showOnboardingReminder, setShowOnboardingReminder] = useState(false);
+  const [onboardingIncompleteItems, setOnboardingIncompleteItems] = useState<{ type: string; label: string }[]>([]);
+
   const sourceMenuRef = useRef<HTMLDivElement>(null);
   const bellRef = useRef<HTMLDivElement>(null);
   const qaRef = useRef<HTMLDivElement>(null);
@@ -1001,12 +1152,62 @@ function DashboardContent() {
     }
     import('@/lib/supabase').then(({ supabase }) => {
       supabase.auth.getUser().then(({ data: { user } }) => {
-        if (user) supabase.from('profiles')
-          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,proposal_length,proposal_header_template,proposal_header_accent_color,proposal_header_image_url,proposal_header_text,proposal_footer_text')
-          .eq('id', user.id).single()
-          .then(({ data }) => { if (data) setProfile(data); });
-        // Load unread submitted quotes for bell
         if (user) {
+          setUserId(user.id);
+          
+          supabase.from('profiles')
+            .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,proposal_length,proposal_header_template,proposal_header_accent_color,proposal_header_image_url,proposal_header_text,proposal_footer_text,onboarding_completed,onboarding_dismissed')
+            .eq('id', user.id).single()
+            .then(({ data }) => { 
+              if (data) {
+                setProfile(data);
+                
+                // Check if should show onboarding
+                const isOnboardingComplete = data.onboarding_completed;
+                const isOnboardingDismissed = data.onboarding_dismissed;
+                const hasCompanyInfo = !!(data.company_name && data.company_email);
+                const hasProposalSettings = !!data.proposal_length;
+
+                // Check notification preferences separately
+                supabase.from('notification_preferences')
+                  .select('id')
+                  .eq('user_id', user.id)
+                  .single()
+                  .then(({ data: notifPrefs }) => {
+                    const hasNotificationSettings = !!notifPrefs;
+
+                    // Show onboarding modal if not completed and not dismissed
+                    if (!isOnboardingComplete && !isOnboardingDismissed) {
+                      // Show after a short delay
+                      setTimeout(() => setShowOnboarding(true), 1000);
+                    }
+
+                    // Build incomplete items list for reminder and badge
+                    const incomplete: { type: string; label: string }[] = [];
+                    if (!hasCompanyInfo) incomplete.push({ type: 'company', label: 'Company Information' });
+                    if (!hasProposalSettings) incomplete.push({ type: 'proposal', label: 'Proposal Settings' });
+                    if (!hasNotificationSettings) incomplete.push({ type: 'notifications', label: 'Tender Notifications' });
+                    
+                    // Check other optional items
+                    supabase.from('pricing_items').select('id').eq('user_id', user.id).limit(1).then(({ data: pricing }) => {
+                      if (!pricing || pricing.length === 0) incomplete.push({ type: 'pricing', label: 'Pricing Catalogue' });
+                      
+                      supabase.from('company_documents').select('id').eq('user_id', user.id).limit(1).then(({ data: docs }) => {
+                        if (!docs || docs.length === 0) incomplete.push({ type: 'documents', label: 'Company Documents' });
+                        
+                        setOnboardingIncompleteItems(incomplete);
+                        
+                        // Show reminder if there are incomplete items and onboarding was dismissed
+                        if (incomplete.length > 0 && isOnboardingDismissed && !isOnboardingComplete) {
+                          setShowOnboardingReminder(true);
+                        }
+                      });
+                    });
+                  });
+              }
+            });
+
+          // Load unread submitted quotes for bell
           supabase.from('supplier_quote_requests')
             .select('id, title, supplier_name, responded_at', { count: 'exact' })
             .eq('user_id', user.id)
@@ -1020,6 +1221,47 @@ function DashboardContent() {
       });
     });
   }, [params]);
+
+  const handleOnboardingClose = async () => {
+    setShowOnboarding(false);
+    // Update dismissed flag
+    if (userId) {
+      import('@/lib/supabase').then(({ supabase }) => {
+        supabase.from('profiles')
+          .update({ onboarding_dismissed: true, onboarding_dismissed_at: new Date().toISOString() })
+          .eq('id', userId)
+          .then(() => {
+            // Show reminder if there are incomplete items
+            if (onboardingIncompleteItems.length > 0) {
+              setShowOnboardingReminder(true);
+            }
+          });
+      });
+    }
+  };
+
+  const handleReminderDismiss = () => {
+    setShowOnboardingReminder(false);
+    // Update last reminder shown timestamp
+    if (userId) {
+      import('@/lib/supabase').then(({ supabase }) => {
+        supabase.from('profiles')
+          .update({ last_reminder_shown_at: new Date().toISOString() })
+          .eq('id', userId);
+      });
+    }
+  };
+
+  const handleOpenOnboarding = (step?: string) => {
+    setOnboardingStep(step);
+    setShowOnboarding(true);
+    setShowOnboardingReminder(false);
+  };
+
+  const handleGoToSettings = (tab: string) => {
+    router.push(`/settings?tab=${tab}`);
+  };
+
 
   const fetchTenders = async (cat: string) => {
     setLoading(true); setError(''); setSelectedTender(null); setProposal('');
@@ -1351,7 +1593,7 @@ function DashboardContent() {
 
         {/* Right: telemetry pills */}
         <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 shrink-0">
-          {/* Notification bell replacing Live indicator */}
+          {/* Unified Notification bell - combines supplier quotes and onboarding progress */}
           <div className="relative" ref={bellRef}>
             <button
               onClick={() => setBellOpen(o => !o)}
@@ -1361,63 +1603,135 @@ function DashboardContent() {
               <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
               </svg>
-              {unreadQuotes > 0 && (
+              {/* Show combined badge count */}
+              {(unreadQuotes > 0 || onboardingIncompleteItems.length > 0) && (
                 <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-red-500 text-white text-[8px] font-bold rounded-full flex items-center justify-center border-2 border-white">
-                  {unreadQuotes > 9 ? '9+' : unreadQuotes}
+                  {unreadQuotes + onboardingIncompleteItems.length > 9 ? '9+' : unreadQuotes + onboardingIncompleteItems.length}
                 </span>
               )}
             </button>
 
-            {/* Notification dropdown */}
+            {/* Unified Notification dropdown */}
             {bellOpen && (
               <div
-                className="absolute top-full right-0 mt-2 w-72 bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden z-50"
+                className="absolute top-full right-0 mt-2 w-80 bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden z-50"
                 style={{ boxShadow: '0 8px 24px -4px rgba(15,23,42,0.12)' }}
               >
                 <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between">
                   <p className="text-[13px] font-bold text-[#0F172A]">Notifications</p>
-                  {unreadQuotes > 0 && (
-                    <span className="text-[10px] font-bold bg-red-500 text-white px-2 py-0.5 rounded-full">{unreadQuotes} new</span>
+                  {(unreadQuotes > 0 || onboardingIncompleteItems.length > 0) && (
+                    <span className="text-[10px] font-bold bg-red-500 text-white px-2 py-0.5 rounded-full">
+                      {unreadQuotes + onboardingIncompleteItems.length} new
+                    </span>
                   )}
                 </div>
-                {submittedQuotes.length === 0 ? (
-                  <p className="text-[12px] text-[#94A3B8] text-center py-8 px-4">No new supplier submissions</p>
-                ) : (
-                  <div className="max-h-72 overflow-y-auto divide-y divide-[#F1F5F9]">
-                    {submittedQuotes.map((q: any) => (
-                      <a
-                        key={q.id}
-                        href="/dashboard/supplier-quotes"
-                        onClick={() => setBellOpen(false)}
-                        className="flex items-start gap-3 px-4 py-3 hover:bg-[#F5F7FA] transition cursor-pointer"
-                      >
-                        <div className="w-7 h-7 rounded-full bg-green-600 flex items-center justify-center shrink-0 mt-0.5">
-                          <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0"/>
-                          </svg>
+
+                <div className="max-h-96 overflow-y-auto">
+                  {/* Onboarding Progress Section */}
+                  {onboardingIncompleteItems.length > 0 && (
+                    <div className="border-b border-[#E2E8F0]">
+                      <div className="px-4 py-2 bg-gradient-to-r from-blue-50 to-purple-50">
+                        <div className="flex items-center justify-between">
+                          <p className="text-[11px] font-bold text-blue-900 uppercase tracking-wide">Setup Progress</p>
+                          <span className="text-[10px] font-semibold text-blue-700">
+                            {onboardingIncompleteItems.length} remaining
+                          </span>
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-[12.5px] font-semibold text-[#0F172A] truncate">{q.title}</p>
-                          <p className="text-[11px] text-[#475569] mt-0.5">
-                            {q.supplier_name ? <strong>{q.supplier_name}</strong> : 'A supplier'} submitted prices
-                          </p>
-                          {q.responded_at && (
-                            <p className="text-[10.5px] text-[#94A3B8] mt-0.5">
-                              {new Date(q.responded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                            </p>
-                          )}
-                        </div>
-                        <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 text-[#94A3B8] shrink-0 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
-                      </a>
-                    ))}
+                      </div>
+                      <div className="divide-y divide-[#F1F5F9]">
+                        {onboardingIncompleteItems.slice(0, 3).map((item: any, idx: number) => (
+                          <button
+                            key={idx}
+                            onClick={() => {
+                              setBellOpen(false);
+                              if (['company', 'proposal', 'notifications'].includes(item.type)) {
+                                handleOpenOnboarding(item.type);
+                              } else {
+                                handleGoToSettings(item.type);
+                              }
+                            }}
+                            className="w-full flex items-start gap-3 px-4 py-3 hover:bg-blue-50 transition text-left"
+                          >
+                            <div className="w-7 h-7 rounded-full bg-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4"/>
+                              </svg>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[12.5px] font-semibold text-[#0F172A]">{item.label}</p>
+                              <p className="text-[11px] text-[#475569] mt-0.5">Complete your profile setup</p>
+                            </div>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 text-[#94A3B8] shrink-0 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                          </button>
+                        ))}
+                        {onboardingIncompleteItems.length > 3 && (
+                          <button
+                            onClick={() => {
+                              setBellOpen(false);
+                              handleGoToSettings('company');
+                            }}
+                            className="w-full px-4 py-2 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 transition"
+                          >
+                            View all {onboardingIncompleteItems.length} items →
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Supplier Quotes Section */}
+                  {submittedQuotes.length === 0 && onboardingIncompleteItems.length === 0 ? (
+                    <p className="text-[12px] text-[#94A3B8] text-center py-8 px-4">
+                      🎉 All caught up! No notifications.
+                    </p>
+                  ) : submittedQuotes.length > 0 ? (
+                    <div>
+                      <div className="px-4 py-2 bg-green-50">
+                        <p className="text-[11px] font-bold text-green-900 uppercase tracking-wide">Supplier Quotes</p>
+                      </div>
+                      <div className="divide-y divide-[#F1F5F9]">
+                        {submittedQuotes.map((q: any) => (
+                          <a
+                            key={q.id}
+                            href="/dashboard/supplier-quotes"
+                            onClick={() => setBellOpen(false)}
+                            className="flex items-start gap-3 px-4 py-3 hover:bg-[#F5F7FA] transition cursor-pointer"
+                          >
+                            <div className="w-7 h-7 rounded-full bg-green-600 flex items-center justify-center shrink-0 mt-0.5">
+                              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0"/>
+                              </svg>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[12.5px] font-semibold text-[#0F172A] truncate">{q.title}</p>
+                              <p className="text-[11px] text-[#475569] mt-0.5">
+                                {q.supplier_name ? <strong>{q.supplier_name}</strong> : 'A supplier'} submitted prices
+                              </p>
+                              {q.responded_at && (
+                                <p className="text-[10.5px] text-[#94A3B8] mt-0.5">
+                                  {new Date(q.responded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                </p>
+                              )}
+                            </div>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3 text-[#94A3B8] shrink-0 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  ) : onboardingIncompleteItems.length > 0 ? (
+                    <p className="text-[12px] text-[#94A3B8] text-center py-6 px-4">No supplier quotes yet</p>
+                  ) : null}
+                </div>
+
+                {/* Footer with actions */}
+                {submittedQuotes.length > 0 && (
+                  <div className="border-t border-[#E2E8F0]">
+                    <a href="/dashboard/supplier-quotes" onClick={() => setBellOpen(false)}
+                      className="flex items-center justify-center gap-1.5 w-full py-2.5 text-[12px] font-semibold text-[#0083FF] hover:bg-[#EBF4FF] transition">
+                      View all quotes →
+                    </a>
                   </div>
                 )}
-                <div className="border-t border-[#E2E8F0]">
-                  <a href="/dashboard/supplier-quotes" onClick={() => setBellOpen(false)}
-                    className="flex items-center justify-center gap-1.5 w-full py-2.5 text-[12px] font-semibold text-[#0083FF] hover:bg-[#EBF4FF] transition">
-                    View all quote requests →
-                  </a>
-                </div>
               </div>
             )}
           </div>
@@ -1568,7 +1882,7 @@ function DashboardContent() {
         </main>
 
         {/* RIGHT PROPOSAL STUDIO */}
-        <section className="bg-white rounded-2xl border border-[#E2E8F0] flex flex-col lg:h-full lg:overflow-hidden relative" data-tour="proposal-panel" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
+        <section className={`bg-white rounded-2xl border border-[#E2E8F0] flex flex-col lg:h-full lg:overflow-hidden relative transition-all duration-300 ${isFullscreen ? 'fixed inset-0 z-50 rounded-none' : ''}`} data-tour="proposal-panel" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.03)' }}>
           {/* Studio header */}
           <div className="px-4 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -1589,6 +1903,21 @@ function DashboardContent() {
             {proposal && !generating && (
               <div className="flex items-center gap-1 shrink-0">
                 <button
+                  onClick={() => setIsFullscreen(!isFullscreen)}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] bg-[#F5F7FA] hover:bg-slate-200/60 border border-[#E2E8F0] px-2 py-1 rounded-lg transition"
+                  title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                >
+                  {isFullscreen ? (
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                    </svg>
+                  )}
+                </button>
+                <button
                   onClick={() => { navigator.clipboard.writeText(proposal); showToast('Copied to clipboard'); }}
                   className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] bg-[#F5F7FA] hover:bg-slate-200/60 border border-[#E2E8F0] px-2 py-1 rounded-lg transition"
                 >
@@ -1597,7 +1926,7 @@ function DashboardContent() {
                 </button>
                 <button
                   onClick={() => { downloadDocx(proposal, selectedTender?.title || 'proposal'); showToast('Exporting'); }}
-                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0083FF] bg-[#EBF4FF] hover:bg-[#C3DCFF]/70 border border-[#C3DCFF] px-2 py-1 rounded-lg transition"
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0083FF] bg-[#EBF4FF] hover:bg-[#C3DCFF]/70 border border-[#C3DCFF] px-2 py-1 rounded-lg transition animate-pulse-blue-glow"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                   Export .DOCX
@@ -1883,6 +2212,105 @@ function DashboardContent() {
           }}
         />
       )}
+
+      {/* Onboarding Modal */}
+      {showOnboarding && userId && (
+        <OnboardingModal
+          userId={userId}
+          isOpen={showOnboarding}
+          onClose={handleOnboardingClose}
+          initialStep={onboardingStep as any}
+        />
+      )}
+
+      {/* Onboarding Reminder Modal (bottom-right) */}
+      {showOnboardingReminder && onboardingIncompleteItems.length > 0 && (
+        <OnboardingReminderModal
+          incompleteItems={onboardingIncompleteItems as any}
+          onDismiss={handleReminderDismiss}
+          onOpenOnboarding={handleOpenOnboarding}
+          onGoToSettings={handleGoToSettings}
+        />
+      )}
+
+      {/* -- Fullscreen Proposal Modal ------------------------------------ */}
+      {isFullscreen && proposal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 sm:p-8">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-full flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 text-gray-700 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                <div className="min-w-0">
+                  <h2 className="font-bold text-lg text-gray-900">Generated Proposal</h2>
+                  {selectedTender && (
+                    <p className="text-xs text-gray-500 truncate">{selectedTender.title}</p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {hasContactEmail(proposal) && (
+                  <button
+                    onClick={() => {
+                      setIsFullscreen(false);
+                      // Create a temporary proposal object for the email modal
+                      setEmailTarget({
+                        id: 'temp-' + Date.now(),
+                        tender_name: selectedTender?.title || 'Proposal',
+                        content: proposal,
+                        created_at: new Date().toISOString(),
+                      } as any);
+                    }}
+                    className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-lg transition"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 7L2 7"/>
+                    </svg>
+                    Send Email
+                  </button>
+                )}
+                <button
+                  onClick={() => { navigator.clipboard.writeText(proposal); showToast('Copied to clipboard'); }}
+                  className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-lg transition"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                  Copy
+                </button>
+                <button
+                  onClick={() => { downloadDocx(proposal, selectedTender?.title || 'proposal'); showToast('Exporting'); }}
+                  className="inline-flex items-center gap-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 px-3 py-2 rounded-lg transition"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                  Export .DOCX
+                </button>
+                <button
+                  onClick={() => setIsFullscreen(false)}
+                  className="p-2 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition"
+                  title="Exit fullscreen"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Body - Scrollable Proposal Content */}
+            <div className="flex-1 overflow-y-auto px-8 py-6 bg-gray-50">
+              <div className="max-w-4xl mx-auto bg-white rounded-lg shadow-sm p-8 prose prose-sm prose-gray">
+                <ProposalRenderer content={proposal} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* -- Send Email Modal -------------------------------------------- */}
+      <SendEmailModal proposal={emailTarget} onClose={() => setEmailTarget(null)} />
+
+      <Toast message={toast.message} visible={toast.visible} />
     </div>
   );
 }

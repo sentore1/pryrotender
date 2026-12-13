@@ -11,7 +11,7 @@ import {
   Search, Settings2, Sparkles, MapPin, Flame, Clock, Calendar,
   X, RotateCcw, Radio, ChevronLeft, ChevronRight, Layers,
   Code2, HardHat, Briefcase, Package, Stethoscope, Heart,
-  ArrowRight, Cpu,
+  ArrowRight, Cpu, Bell, Trophy, Zap,
 } from 'lucide-react';
 import { getTenderStatus, formatDeadline } from '@/lib/seo';
 import SidebarPricing from '@/components/SidebarPricing';
@@ -69,24 +69,24 @@ function getInitials(name: string | null): string {
 
 function getAvatarTone(index: number): string {
   const tones = [
-    'bg-sky-100 text-sky-700 border-sky-200',
-    'bg-indigo-100 text-indigo-700 border-indigo-200',
-    'bg-amber-100 text-amber-700 border-amber-200',
-    'bg-emerald-100 text-emerald-700 border-emerald-200',
-    'bg-rose-100 text-rose-700 border-rose-200',
-    'bg-violet-100 text-violet-700 border-violet-200',
-    'bg-teal-100 text-teal-700 border-teal-200',
-    'bg-cyan-100 text-cyan-700 border-cyan-200',
-    'bg-blue-100 text-blue-700 border-blue-200',
+    'bg-sky-100 text-sky-700',
+    'bg-indigo-100 text-indigo-700',
+    'bg-amber-100 text-amber-700',
+    'bg-emerald-100 text-emerald-700',
+    'bg-rose-100 text-rose-700',
+    'bg-violet-100 text-violet-700',
+    'bg-teal-100 text-teal-700',
+    'bg-cyan-100 text-cyan-700',
+    'bg-blue-100 text-blue-700',
   ];
   return tones[index % tones.length];
 }
 
 function getSourceBadgeStyle(source: string | null): string {
-  if (!source) return 'bg-gray-100 text-gray-600 border-gray-200';
-  if (source.includes('Umucyo')) return 'bg-gray-100 text-gray-700 border-gray-200';
-  if (source.includes('Job in Rwanda')) return 'bg-gray-100 text-gray-700 border-gray-200';
-  return 'bg-gray-100 text-gray-600 border-gray-200';
+  if (!source) return 'bg-gray-100 text-gray-600';
+  if (source.includes('Umucyo')) return 'bg-gray-100 text-gray-700';
+  if (source.includes('Job in Rwanda')) return 'bg-gray-100 text-gray-700';
+  return 'bg-gray-100 text-gray-600';
 }
 
 function getUrgency(deadline: string | null, status?: string): 'urgent' | 'soon' | 'normal' | 'expired' {
@@ -114,10 +114,10 @@ function getDaysLeftLabel(deadline: string | null, status?: string): string {
 }
 
 function getDeadlineStyle(urgency: string): { pill: string; Icon: React.ElementType } {
-  if (urgency === 'urgent')  return { pill: 'bg-amber-500 text-white border-amber-500',   Icon: Flame    };
-  if (urgency === 'soon')    return { pill: 'bg-blue-500 text-white border-blue-500',      Icon: Clock    };
-  if (urgency === 'expired') return { pill: 'bg-red-500 text-white border-red-500',        Icon: X        };
-  return                            { pill: 'bg-gray-100 text-gray-600 border-gray-200',   Icon: Calendar };
+  if (urgency === 'urgent')  return { pill: 'bg-amber-500 text-white',   Icon: Flame    };
+  if (urgency === 'soon')    return { pill: 'bg-blue-500 text-white',      Icon: Clock    };
+  if (urgency === 'expired') return { pill: 'bg-red-500 text-white',        Icon: X        };
+  return                            { pill: 'bg-gray-100 text-gray-600',   Icon: Calendar };
 }
 
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
@@ -162,20 +162,20 @@ function FeaturedTenderCard({ row, index }: { row: TenderRow; index: number }) {
           {/* Top meta row */}
           <div className="relative flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide uppercase bg-emerald-500 text-white border border-emerald-500 px-2.5 py-0.5 rounded-[5px]">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide uppercase bg-emerald-500 text-white px-2.5 py-0.5 rounded-[5px]">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                 OPEN
               </span>
               {row.category && (
-                <span className="inline-flex items-center text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200 px-2.5 py-0.5 rounded-[5px]">
+                <span className="inline-flex items-center text-xs font-medium bg-gray-100 text-gray-700 px-2.5 py-0.5 rounded-[5px]">
                   {row.category}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-blue-600 text-white border border-blue-600 px-2.5 py-0.5 rounded-[5px]">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-blue-600 text-white px-2.5 py-0.5 rounded-[5px]">
                 <Sparkles className="w-3 h-3" /> Spotlight Opportunity
               </span>
             </div>
-            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold border px-2.5 py-0.5 rounded-[5px] ${sourceBadge}`}>
+            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-[5px] ${sourceBadge}`}>
               {row.source}
             </span>
           </div>
@@ -220,7 +220,7 @@ function FeaturedTenderCard({ row, index }: { row: TenderRow; index: number }) {
         {/* Footer dock */}
         <div className="bg-slate-50 border border-slate-200 rounded-[7px] p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold border px-2.5 py-1 rounded-[5px] ${pill}`}>
+            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-[5px] ${pill}`}>
               <DeadlineIcon className="w-3.5 h-3.5" /> {daysLabel}
             </span>
             <div className="text-xs">
@@ -229,7 +229,10 @@ function FeaturedTenderCard({ row, index }: { row: TenderRow; index: number }) {
             </div>
           </div>
           <div className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 hover:-translate-y-0.5 text-white text-xs font-semibold px-4 py-2.5 rounded-[7px] transition-all">
-            <Sparkles className="w-3.5 h-3.5" /> Generate Proposal
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            Generate Proposal
           </div>
         </div>
       </article>
@@ -255,16 +258,16 @@ function CompactTenderCard({ row, index }: { row: TenderRow; index: number }) {
           {/* Header strip */}
           <div className="flex items-center justify-between gap-2 mb-3.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wide uppercase bg-emerald-500 text-white border border-emerald-500 px-2 py-0.5 rounded-[5px] shrink-0">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wide uppercase bg-emerald-500 text-white px-2 py-0.5 rounded-[5px] shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> OPEN
               </span>
               {row.category && (
-                <span className="text-[11px] font-medium bg-gray-100 text-gray-700 border border-gray-200 px-2.5 py-0.5 rounded-[5px] truncate">
+                <span className="text-[11px] font-medium bg-gray-100 text-gray-700 px-2.5 py-0.5 rounded-[5px] truncate">
                   {row.category}
                 </span>
               )}
             </div>
-            <span className={`text-[10px] font-semibold border px-2 py-0.5 rounded-[5px] shrink-0 ${sourceBadge}`}>
+            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-[5px] shrink-0 ${sourceBadge}`}>
               {row.source}
             </span>
           </div>
@@ -275,10 +278,10 @@ function CompactTenderCard({ row, index }: { row: TenderRow; index: number }) {
           </h3>
 
           {/* Inset metadata box */}
-          <div className="bg-slate-50 border border-slate-200 rounded-[7px] p-3 mb-4 space-y-2">
+          <div className="bg-slate-50 rounded-[7px] p-3 mb-4 space-y-2" style={{ boxShadow: '0 -1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.08)' }}>
             {/* Org + location */}
             <div className="flex items-center gap-2.5">
-              <div className="w-6 h-6 rounded-[4px] bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
+              <div className="w-6 h-6 rounded-[4px] bg-gray-100 flex items-center justify-center shrink-0">
                 <span className="text-[10px] font-bold text-gray-900">{getInitials(row.organization)}</span>
               </div>
               <div className="min-w-0 flex-1">
@@ -290,7 +293,7 @@ function CompactTenderCard({ row, index }: { row: TenderRow; index: number }) {
               </div>
             </div>
             {/* Category + deadline row */}
-            <div className="pt-2 border-t border-slate-200 grid grid-cols-2 gap-2 text-[11px]">
+            <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-[11px]">
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Category</div>
                 <div className="text-slate-700 font-medium truncate">{row.category ?? 'General'}</div>
@@ -301,9 +304,9 @@ function CompactTenderCard({ row, index }: { row: TenderRow; index: number }) {
               </div>
             </div>
             {/* AI Ready badge */}
-            <div className="pt-1 border-t border-slate-200 flex items-center justify-between text-[11px]">
+            <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[11px]">
               <span className="text-slate-400">Source: {row.source ?? '—'}</span>
-              <span className="inline-flex items-center gap-1 font-semibold text-gray-600 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-[5px] shrink-0">
+              <span className="inline-flex items-center gap-1 font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-[5px] shrink-0">
                 AI Ready
               </span>
             </div>
@@ -311,15 +314,18 @@ function CompactTenderCard({ row, index }: { row: TenderRow; index: number }) {
         </div>
 
         {/* Footer dock */}
-        <div className="bg-slate-50 border border-slate-200 rounded-[7px] p-2.5 sm:px-3 flex items-center justify-between gap-2">
+        <div className="bg-slate-50 rounded-[7px] p-2.5 sm:px-3 flex items-center justify-between gap-2" style={{ boxShadow: '0 -1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.08)' }}>
           <div className="min-w-0">
             <div className="text-[11px] font-semibold text-slate-800 truncate">{formatted}</div>
-            <span className={`inline-flex items-center gap-1 text-[10px] font-semibold border px-1.5 py-0.5 rounded-[5px] mt-0.5 ${pill}`}>
+            <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-[5px] mt-0.5 ${pill}`}>
               <DeadlineIcon className="w-2.5 h-2.5" /> {daysLabel}
             </span>
           </div>
-          <div className="shrink-0 inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 px-3 rounded-[7px] shadow-[0_2px_6px_rgba(0,131,255,0.28)] transition-all">
-            <Sparkles className="w-3 h-3" /> Generate
+          <div className="shrink-0 inline-flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 px-3 rounded-[7px] transition-all">
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            Generate
           </div>
         </div>
       </article>
@@ -333,13 +339,11 @@ function MarketPulseBanner() {
   return (
     <div className="md:col-span-2 relative overflow-hidden rounded-[7px] bg-blue-600 border border-blue-700 p-5 sm:px-6 sm:py-5 text-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div className="relative flex items-start sm:items-center gap-3.5">
-        <div className="w-11 h-11 rounded-[7px] bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0">
-          <Radio className="w-5 h-5" />
-        </div>
+        <Bell className="w-7 h-7 text-white shrink-0" />
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">Rwanda Procurement Pulse</span>
-            <span className="text-[10px] font-semibold bg-white/20 text-white border border-white/30 px-2 py-0.5 rounded-[5px]">+38 New Today</span>
+            <span className="text-[10px] font-semibold bg-white/20 text-white px-2 py-0.5 rounded-[5px]">+38 New Today</span>
           </div>
           <p className="font-bold text-sm sm:text-base text-white">
             Have a tender PDF from Umucyo or a private RFP? Let Pryro AI draft your compliance matrix &amp; bid.
@@ -381,7 +385,7 @@ export default function LandingTendersBrowser() {
     return () => document.removeEventListener('mousedown', handler);
   }, [portalOpen]);
 
-  const PAGE_SIZE = 24;
+  const PAGE_SIZE = 25;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const fetchTenders = useCallback(async (cat: string, q: string, pg: number, src: string) => {
@@ -458,7 +462,7 @@ export default function LandingTendersBrowser() {
           </div>
 
           {/* Search */}
-          <form onSubmit={handleSearch} className="flex items-center gap-2 sm:w-72">
+          <form onSubmit={handleSearch} className="flex items-center gap-2 sm:w-[480px]">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -466,7 +470,7 @@ export default function LandingTendersBrowser() {
                 value={inputValue}
                 onChange={e => setInputValue(e.target.value)}
                 placeholder="Search title, entity, or district..."
-                className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 hover:bg-slate-100 focus:bg-white rounded-[7px] text-slate-800 placeholder-slate-400 focus:outline-none transition"
+                className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-100 hover:bg-slate-200 focus:bg-white rounded-[7px] text-slate-800 placeholder-slate-400 focus:outline-none transition"
               />
             </div>
             <button type="submit" className="shrink-0 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-[7px] transition">
@@ -482,10 +486,10 @@ export default function LandingTendersBrowser() {
               <button
                 key={cat.slug}
                 onClick={() => handleCategoryClick(cat.slug)}
-                className={`whitespace-nowrap px-3.5 py-1.5 rounded-[7px] text-xs font-semibold transition ${
+                className={`whitespace-nowrap px-2.5 py-0.5 rounded-[7px] text-[10px] font-semibold transition ${
                   category === cat.slug
                     ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-900 border border-gray-200'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-900'
                 }`}
               >
                 {cat.label}
@@ -577,8 +581,8 @@ export default function LandingTendersBrowser() {
                       onClick={() => handleCategoryClick(cat.slug)}
                       className={`w-full flex items-center justify-between px-3 py-2 rounded-[7px] text-xs transition ${
                         isActive
-                          ? 'bg-blue-600 text-white font-semibold border border-blue-600'
-                          : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900 font-medium border border-transparent'
+                          ? 'bg-blue-600 text-white font-semibold'
+                          : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900 font-medium'
                       }`}
                     >
                       <span className="flex items-center gap-2 truncate">
@@ -600,8 +604,8 @@ export default function LandingTendersBrowser() {
           {/* AI Copilot card */}
           <div className="relative overflow-hidden rounded-[7px] bg-blue-600 text-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_12px_-2px_rgba(15,23,42,0.06)]">
             <div className="relative space-y-3.5">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-white/15 text-white px-2.5 py-1 rounded-[5px]">
-                <Sparkles className="w-3 h-3 text-white" />
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-yellow-400 text-gray-900 px-2.5 py-1 rounded-[5px]">
+                <Trophy className="w-3 h-3 text-gray-900" />
                 Win 3× More Tenders with AI
               </div>
               <div>

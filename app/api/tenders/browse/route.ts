@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { scrapeTenders, searchTenders, Tender } from '@/lib/scraper';
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 25;
 
 // Maps category slugs to keywords used to filter scraped results
 const CATEGORY_KEYWORDS: Record<string, string[]> = {
