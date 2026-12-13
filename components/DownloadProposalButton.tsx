@@ -30,7 +30,7 @@ function row(...cells: string[]) {
   return new TableRow({ children: cells.map(c => cell(c)) });
 }
 
-function heading(text: string, level: HeadingLevel = HeadingLevel.HEADING_2) {
+function heading(text: string, level: typeof HeadingLevel[keyof typeof HeadingLevel] = HeadingLevel.HEADING_2) {
   return new Paragraph({
     text,
     heading: level,
@@ -209,7 +209,7 @@ export default function DownloadProposalButton({
 
       // Add signature and stamp images if available
       if (signatureUrl || stampUrl) {
-        const signatureParagraphs: (Paragraph | TextRun | ImageRun)[] = [];
+        const signatureParagraphs: Paragraph[] = [];
         
         if (signatureUrl) {
           try {
@@ -220,6 +220,7 @@ export default function DownloadProposalButton({
                 new Paragraph({
                   children: [
                     new ImageRun({
+                      type: 'png',
                       data: Buffer.from(base64Data, 'base64'),
                       transformation: {
                         width: 150,
@@ -245,6 +246,7 @@ export default function DownloadProposalButton({
                 new Paragraph({
                   children: [
                     new ImageRun({
+                      type: 'png',
                       data: Buffer.from(base64Data, 'base64'),
                       transformation: {
                         width: 60,

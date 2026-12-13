@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
@@ -29,7 +29,7 @@ const ALL_NAV_CATS: { label: string; cat: string }[] = [
 
 type SidebarItem = { label: string; cat: string };
 
-export default function SettingsPage() {
+function SettingsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [userId, setUserId] = useState('');
@@ -2621,5 +2621,14 @@ export default function SettingsPage() {
 
       </div>
     </div>
+  );
+}
+
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6 flex items-center justify-center"><p className="text-gray-600">Loading settings...</p></div>}>
+      <SettingsPageContent />
+    </Suspense>
   );
 }

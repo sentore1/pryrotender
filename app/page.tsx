@@ -771,7 +771,7 @@ export default async function LandingPage() {
               </div>
               <div className="flex gap-2 mt-3">
                 <button className="flex-1 py-2 bg-gray-100 text-gray-700 text-xs font-semibold" style={{borderRadius:'4px'}}>Copy</button>
-                <DownloadProposalButton />
+                <DownloadProposalButton proposalContent="" tenderName="BRD Smart Screens Proposal" companyName="Tech Supplies Rwanda Ltd" />
               </div>
             </div>
           </div>
