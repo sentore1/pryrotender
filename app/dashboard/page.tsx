@@ -441,6 +441,13 @@ function stableMatchPct(id: string): number {
   return 82 + (Math.abs(h) % 16); // always 8297
 }
 
+// -- Check if proposal has contact email ---------------------------------------
+function hasContactEmail(proposalText: string): boolean {
+  // Check if the proposal contains an email address
+  const emailRegex = /[\w.-]+@[\w.-]+\.\w+/;
+  return emailRegex.test(proposalText);
+}
+
 // -- Smart tender tag from title/description -----------------------------------
 function tenderTag(tender: { title?: string; description?: string; source?: string }): string {
   const text = ((tender.title || '') + ' ' + (tender.description || '')).toLowerCase();
