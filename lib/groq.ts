@@ -59,43 +59,54 @@ export async function generateProposal(
   // Build the structured proposal with separate pages
   let fullProposal = '';
   
+  console.log('🔨 Building proposal with structure order:');
+  console.log('  🔥 VERSION: 2026-12-14-FIXED-ORDER');
+  
+  // SECTION 1: COVER & COMPLIANCE FORMS
   // 1. COVER PAGE (if enabled)
   if (includeCover) {
+    console.log('  1️⃣ Adding Cover Page & Declaration');
     fullProposal += await generateCoverPage(tenderDetails, co);
   }
   
-  // 2. PRESENTATION PAGE (if enabled)
-  if (includePresentation) {
-    fullProposal += await generatePresentationPage(co, detailLevel);
+  // 2. BIDDER INFORMATION FORM (if enabled) - Moved up for compliance-first approach
+  if (includeBidderInfo) {
+    console.log('  2️⃣ Adding Bidder Information Form');
+    fullProposal += '\n\n' + await generateBidderInfoForm(co);
   }
   
-  // 3. MAIN TENDER CONTENT
+  // 3. BID SUBMISSION FORM (if enabled) - Moved up for compliance-first approach
+  if (includeBidSubmission) {
+    console.log('  3️⃣ Adding Bid Submission Form');
+    fullProposal += '\n\n' + await generateBidSubmissionForm(tenderDetails, co);
+  }
+  
+  // SECTION 2: COMPANY PROFILE & VALUE PROPOSITION
+  // 4. PRESENTATION PAGE / COMPANY PROFILE (if enabled)
+  if (includePresentation) {
+    console.log('  4️⃣ Adding WHO WE ARE (Presentation Page)');
+    fullProposal += await generatePresentationPage(co, detailLevel);
+  } else if (includeCompanyProfile) {
+    // Only include standalone company profile if presentation page is disabled
+    console.log('  4️⃣ Adding Company Profile');
+    fullProposal += '\n\n' + await generateCompanyProfile(co, detailLevel);
+  }
+  
+  // SECTION 3: TECHNICAL & FINANCIAL PROPOSALS
+  // 5. MAIN TENDER CONTENT (Executive & Technical Proposal)
+  console.log('  5️⃣ Adding Main Tender Content (Executive & Technical)');
   fullProposal += await generateMainTenderContent(tenderDetails, requirements, co, proposalLength, detailLevel);
   
-  // 4. FINANCIAL PROPOSAL (if pricing items available)
+  // 6. FINANCIAL PROPOSAL (if pricing items available)
   if (co.pricingItems && co.pricingItems.length > 0) {
+    console.log('  6️⃣ Adding Financial Proposal');
     // Filter pricing items to only include those relevant to the tender
     const relevantItems = await filterRelevantPricingItems(tenderDetails, requirements, co.pricingItems);
     const filteredCompanyInfo = { ...co, pricingItems: relevantItems };
     fullProposal += '\n\n' + await generateFinancialProposal(filteredCompanyInfo, tenderDetails, requirements);
   }
   
-  // 5. BID SUBMISSION FORM (if enabled)
-  if (includeBidSubmission) {
-    fullProposal += '\n\n' + await generateBidSubmissionForm(tenderDetails, co);
-  }
-  
-  // 6. BIDDER INFORMATION FORM (if enabled)
-  if (includeBidderInfo) {
-    fullProposal += '\n\n' + await generateBidderInfoForm(co);
-  }
-  
-  // 7. COMPANY PROFILE (if enabled AND not already included via presentation page)
-  // Only include if presentation page is disabled to avoid duplication
-  if (includeCompanyProfile && !includePresentation) {
-    fullProposal += '\n\n' + await generateCompanyProfile(co, detailLevel);
-  }
-  
+  console.log('✅ Proposal generation complete!');
   return fullProposal;
 }
 
@@ -277,6 +288,8 @@ async function generateCoverPage(tenderDetails: string, co: ExtendedCompanyInfo)
   }
   
   return `TENDER SUBMISSION COVER PAGE
+
+<!-- VERSION: 2026-12-14-FIXED-ORDER -->
 
 **TENDER REFERENCE:**  
 ${tenderDetails.split('\n')[0] || 'Tender Reference'}

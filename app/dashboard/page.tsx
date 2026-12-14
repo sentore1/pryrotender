@@ -133,6 +133,21 @@ function boldParas(line: string): TextRun[] {
 
 // -- Markdown → DOCX ----------------------------------------------------------
 async function downloadDocx(markdown: string, title: string) {
+  console.log('🚀 downloadDocx called');
+  console.log('📄 Markdown length:', markdown.length);
+  console.log('📄 First 500 chars:', markdown.substring(0, 500));
+  console.log('📄 Checking for PAGE_BREAK markers...');
+  const breakCount = (markdown.match(/---PAGE_BREAK---/g) || []).length;
+  console.log(`📄 Found ${breakCount} PAGE_BREAK markers`);
+  
+  // Log the first line of each section
+  const sections = markdown.split('---PAGE_BREAK---');
+  console.log(`📄 Total sections after split: ${sections.length}`);
+  sections.forEach((section, idx) => {
+    const firstLine = section.trim().split('\n')[0] || '(empty)';
+    console.log(`   Section ${idx}: ${firstLine.substring(0, 70)}`);
+  });
+  
   // Fetch full profile including logo + template settings + stamp
   const { supabase: sb } = await import('@/lib/supabase');
   const { data: { user } } = await sb.auth.getUser();
@@ -176,6 +191,12 @@ async function downloadDocx(markdown: string, title: string) {
 
   // ── Body (split by PAGE_BREAK) ───────────────────────────────
   const pages = markdown.split('---PAGE_BREAK---');
+  
+  console.log('🔍 DOCX Generation - Sections detected:');
+  pages.forEach((page, idx) => {
+    const firstLine = page.trim().split('\n')[0];
+    console.log(`   ${idx + 1}. ${firstLine.substring(0, 60)}`);
+  });
   
   for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
     const pageContent = pages[pageIdx].trim();
