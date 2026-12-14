@@ -74,7 +74,10 @@ export async function generateProposal(
   
   // 4. FINANCIAL PROPOSAL (if pricing items available)
   if (co.pricingItems && co.pricingItems.length > 0) {
-    fullProposal += '\n\n' + await generateFinancialProposal(co);
+    // Filter pricing items to only include those relevant to the tender
+    const relevantItems = await filterRelevantPricingItems(tenderDetails, requirements, co.pricingItems);
+    const filteredCompanyInfo = { ...co, pricingItems: relevantItems };
+    fullProposal += '\n\n' + await generateFinancialProposal(filteredCompanyInfo, tenderDetails, requirements);
   }
   
   // 5. BID SUBMISSION FORM (if enabled)
@@ -99,6 +102,96 @@ export async function generateProposal(
 // ═══════════════════════════════════════════════════════════════════════════
 // HELPER FUNCTIONS FOR STRUCTURED DOCUMENT GENERATION
 // ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Filter pricing items to only include those relevant to the tender requirements
+ * Uses AI to intelligently match catalog items to tender needs
+ */
+async function filterRelevantPricingItems(
+  tenderDetails: string,
+  requirements: string,
+  pricingItems: { name: string; description?: string; unit?: string; unit_price: number; currency?: string; category?: string; margin_pct?: number }[]
+): Promise<typeof pricingItems> {
+  if (!pricingItems || pricingItems.length === 0) {
+    return [];
+  }
+
+  // Build a simplified list of pricing items for analysis
+  const itemsList = pricingItems.map((item, idx) => 
+    `${idx}. ${item.name}${item.category ? ` [${item.category}]` : ''}${item.description ? ` - ${item.description}` : ''}`
+  ).join('\n');
+
+  const prompt = `You are analyzing a tender to determine which pricing items from a company's catalog are relevant.
+
+TENDER DETAILS:
+${tenderDetails}
+
+REQUIREMENTS:
+${requirements}
+
+AVAILABLE PRICING ITEMS (from company catalog):
+${itemsList}
+
+TASK:
+Analyze the tender and identify ONLY the pricing items that are directly relevant to fulfilling this specific tender's requirements. 
+
+CRITICAL RULES - READ CAREFULLY:
+- BE EXTREMELY STRICT: Only include items that DIRECTLY relate to the tender's main scope
+- WRONG EXAMPLE: If tender is "Web Development", DO NOT include "Water Pump Maintenance" - these are completely unrelated
+- WRONG EXAMPLE: If tender is "Construction", DO NOT include "Software Development"  
+- WRONG EXAMPLE: If tender is "Medical Supplies", DO NOT include "IT Services"
+- Match by INDUSTRY and CATEGORY first
+- If you're unsure whether an item matches, EXCLUDE it
+- Digital content services are NOT web development unless specifically requested
+- Maintenance services are NOT construction unless specifically requested
+
+MATCHING GUIDELINES:
+✓ Web Development tender → website, software, app development items only
+✓ Construction tender → building materials, labor, equipment only  
+✓ IT Services tender → hardware, software, support services only
+✗ Web Development tender → DO NOT include maintenance, spare parts, unrelated services
+
+OUTPUT FORMAT:
+Return ONLY a JSON array of relevant item indices (numbers from the list above).
+Example: [4] (if only item 4 is relevant)
+Example: [2, 5, 8] (if items 2, 5, and 8 are relevant)
+
+If NO items are relevant, return an empty array: []
+If only ONE item is relevant, return single-item array: [3]
+
+Your response must be ONLY the JSON array, nothing else. No explanations, no markdown, just the array.`;
+
+  try {
+    const response = await callGroq({
+      model: GROQ_MODEL,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.2, // Even lower temperature for stricter matching
+      max_tokens: 500,
+    });
+
+    // Parse the response to get indices
+    const cleanedResponse = response.trim().replace(/```json\n?|\n?```/g, '').replace(/```/g, '');
+    console.log('AI filtering response:', cleanedResponse);
+    
+    const relevantIndices: number[] = JSON.parse(cleanedResponse);
+    
+    // Filter pricing items based on AI-selected indices
+    const filteredItems = relevantIndices
+      .filter(idx => idx >= 0 && idx < pricingItems.length)
+      .map(idx => pricingItems[idx]);
+
+    console.log(`✓ Filtered ${pricingItems.length} pricing items down to ${filteredItems.length} relevant items`);
+    console.log('Selected items:', filteredItems.map(item => item.name).join(', '));
+    
+    return filteredItems;
+  } catch (error) {
+    console.error('❌ Error filtering pricing items:', error);
+    console.error('This means NO pricing items will be included in the financial proposal');
+    // On error, return empty array to avoid including irrelevant items
+    // This is safer than returning all items
+    return [];
+  }
+}
 
 async function generateCoverPage(tenderDetails: string, co: ExtendedCompanyInfo): Promise<string> {
   const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -440,7 +533,7 @@ ${signatureSection}
 Received by: _____________________  Date: _____________________  Time: _____________________`;
 }
 
-async function generateFinancialProposal(co: ExtendedCompanyInfo): Promise<string> {
+async function generateFinancialProposal(co: ExtendedCompanyInfo, tenderDetails?: string, requirements?: string): Promise<string> {
   const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
   const companyName = co.name || '[Your Organization Name]';
   const currency = co.pricingItems?.[0]?.currency || 'RWF';
@@ -465,23 +558,108 @@ async function generateFinancialProposal(co: ExtendedCompanyInfo): Promise<strin
   // Build pricing table from pricing items
   let pricingTable = '';
   let totalCost = 0;
+  let introText = `This financial proposal presents our cost breakdown for delivering the services outlined in the technical proposal. All prices are quoted in ${currency} and are valid for 90 days from the date of submission.`;
   
   if (co.pricingItems && co.pricingItems.length > 0) {
-    pricingTable = `| No. | Item Description | Unit | Quantity | Unit Price (${currency}) | Total Price (${currency}) |\n`;
-    pricingTable += `|-----|------------------|------|----------|--------------------------|---------------------------|\n`;
-    
-    co.pricingItems.forEach((item, index) => {
-      const margin = item.margin_pct || 0;
-      const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
-      const quantity = 1; // Default quantity, can be customized
-      const lineTotal = finalPrice * quantity;
-      totalCost += lineTotal;
-      
-      const description = item.description ? `${item.name} (${item.description})` : item.name;
-      const unit = item.unit || 'Unit';
-      
-      pricingTable += `| ${index + 1} | ${description} | ${unit} | ${quantity} | ${Math.round(finalPrice).toLocaleString()} | ${Math.round(lineTotal).toLocaleString()} |\n`;
-    });
+    // Use AI to generate tender-specific quantities and refined descriptions
+    if (tenderDetails && requirements) {
+      try {
+        const itemsList = co.pricingItems.map((item, idx) => {
+          const margin = item.margin_pct || 0;
+          const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
+          return `${idx}|${item.name}|${item.description || ''}|${item.unit || 'unit'}|${Math.round(finalPrice)}`;
+        }).join('\n');
+
+        const aiPrompt = `You are creating a financial proposal cost breakdown for a tender.
+
+TENDER:
+${tenderDetails}
+
+REQUIREMENTS:
+${requirements}
+
+AVAILABLE PRICING ITEMS (format: index|name|description|unit|unit_price_${currency}):
+${itemsList}
+
+TASK:
+For each pricing item, determine:
+1. An appropriate QUANTITY based on the tender scope
+2. A refined DESCRIPTION that's specific to this tender (keep it concise)
+
+OUTPUT FORMAT (JSON only, no other text):
+[
+  {"idx": 0, "qty": 2, "desc": "Website Design and Development for Adri Ventures"},
+  {"idx": 1, "qty": 1, "desc": "SEO Optimization Package"}
+]
+
+Rules:
+- Use realistic quantities based on tender scope
+- Keep descriptions tender-specific but professional
+- If an item seems like a one-time service, use qty 1
+- Output ONLY valid JSON array`;
+
+        const aiResponse = await callGroq({
+          model: GROQ_MODEL,
+          messages: [{ role: 'user', content: aiPrompt }],
+          temperature: 0.4,
+          max_tokens: 1000,
+        });
+
+        const cleanedResponse = aiResponse.trim().replace(/```json\n?|\n?```/g, '');
+        const itemDetails: { idx: number; qty: number; desc: string }[] = JSON.parse(cleanedResponse);
+
+        pricingTable = `| No. | Item Description | Unit | Quantity | Unit Price (${currency}) | Total Price (${currency}) |\n`;
+        pricingTable += `|-----|------------------|------|----------|--------------------------|---------------------------|\n`;
+
+        itemDetails.forEach((detail, index) => {
+          const item = co.pricingItems![detail.idx];
+          if (!item) return;
+
+          const margin = item.margin_pct || 0;
+          const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
+          const lineTotal = finalPrice * detail.qty;
+          totalCost += lineTotal;
+
+          pricingTable += `| ${index + 1} | ${detail.desc} | ${item.unit || 'unit'} | ${detail.qty} | ${Math.round(finalPrice).toLocaleString()} | ${Math.round(lineTotal).toLocaleString()} |\n`;
+        });
+
+      } catch (error) {
+        console.error('Error generating AI-enhanced pricing:', error);
+        // Fallback to simple pricing table
+        pricingTable = `| No. | Item Description | Unit | Quantity | Unit Price (${currency}) | Total Price (${currency}) |\n`;
+        pricingTable += `|-----|------------------|------|----------|--------------------------|---------------------------|\n`;
+
+        co.pricingItems.forEach((item, index) => {
+          const margin = item.margin_pct || 0;
+          const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
+          const quantity = 1;
+          const lineTotal = finalPrice * quantity;
+          totalCost += lineTotal;
+
+          const description = item.description ? `${item.name} (${item.description})` : item.name;
+          const unit = item.unit || 'unit';
+
+          pricingTable += `| ${index + 1} | ${description} | ${unit} | ${quantity} | ${Math.round(finalPrice).toLocaleString()} | ${Math.round(lineTotal).toLocaleString()} |\n`;
+        });
+      }
+    } else {
+      // No tender details, use default quantities
+      pricingTable = `| No. | Item Description | Unit | Quantity | Unit Price (${currency}) | Total Price (${currency}) |\n`;
+      pricingTable += `|-----|------------------|------|----------|--------------------------|---------------------------|\n`;
+
+      co.pricingItems.forEach((item, index) => {
+        const margin = item.margin_pct || 0;
+        const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
+        const quantity = 1;
+        const lineTotal = finalPrice * quantity;
+        totalCost += lineTotal;
+
+        const description = item.description ? `${item.name} (${item.description})` : item.name;
+        const unit = item.unit || 'unit';
+
+        pricingTable += `| ${index + 1} | ${description} | ${unit} | ${quantity} | ${Math.round(finalPrice).toLocaleString()} | ${Math.round(lineTotal).toLocaleString()} |\n`;
+      });
+    }
     
     // Add subtotal, VAT, and total
     const vat = totalCost * 0.18; // 18% VAT
@@ -491,36 +669,42 @@ async function generateFinancialProposal(co: ExtendedCompanyInfo): Promise<strin
     pricingTable += `| | | | | **VAT (18%)** | **${Math.round(vat).toLocaleString()}** |\n`;
     pricingTable += `| | | | | **GRAND TOTAL** | **${Math.round(grandTotal).toLocaleString()}** |\n`;
   } else {
-    pricingTable = `| No. | Item Description | Unit | Quantity | Unit Price (${currency}) | Total Price (${currency}) |\n`;
-    pricingTable += `|-----|------------------|------|----------|--------------------------|---------------------------|\n`;
-    pricingTable += `| 1 | [Item Description] | [Unit] | [Qty] | [Unit Price] | [Total] |\n`;
-    pricingTable += `| | | | | **GRAND TOTAL** | **[Amount]** |\n`;
+    // No relevant pricing items found
+    introText = `This financial proposal will be customized based on the specific requirements of this tender. We will provide a detailed cost breakdown upon further discussion of the project scope and deliverables.`;
+    pricingTable = `**Note:** Our standard pricing catalog does not contain pre-defined items that directly match this tender's requirements. We will provide a customized quotation based on:
+
+- Detailed analysis of project scope
+- Resource allocation requirements
+- Timeline and deliverables
+- Quality standards and compliance needs
+
+Please contact us to discuss specific pricing for this tender.`;
   }
   
   return `---PAGE_BREAK---
 
 FINANCIAL PROPOSAL
 
-This financial proposal presents our cost breakdown for delivering the services outlined in the technical proposal. All prices are quoted in ${currency} and are valid for 90 days from the date of submission.
+${introText}
 
 **COST BREAKDOWN**
 
 ${pricingTable}
 
-**PAYMENT TERMS**
+${totalCost > 0 ? `**PAYMENT TERMS**
 
 | Payment Stage | Milestone | Percentage | Amount (${currency}) |
 |---------------|-----------|------------|----------------------|
-| 1 | Contract Signing & Mobilization | 30% | ${totalCost > 0 ? Math.round(totalCost * 0.3).toLocaleString() : '[Amount]'} |
-| 2 | Mid-Project Review (50% Complete) | 40% | ${totalCost > 0 ? Math.round(totalCost * 0.4).toLocaleString() : '[Amount]'} |
-| 3 | Final Delivery & Acceptance | 30% | ${totalCost > 0 ? Math.round(totalCost * 0.3).toLocaleString() : '[Amount]'} |
+| 1 | Contract Signing & Mobilization | 30% | ${Math.round(totalCost * 0.3).toLocaleString()} |
+| 2 | Mid-Project Review (50% Complete) | 40% | ${Math.round(totalCost * 0.4).toLocaleString()} |
+| 3 | Final Delivery & Acceptance | 30% | ${Math.round(totalCost * 0.3).toLocaleString()} |
 
 **NOTES:**
 
 - All prices are exclusive of VAT unless otherwise stated
 - Prices are fixed for the duration of the contract
 - Payment terms: Net 30 days from invoice date
-- Bank details will be provided upon contract award
+- Bank details will be provided upon contract award` : ''}
 
 **PRICE VALIDITY**
 
