@@ -116,10 +116,15 @@ async function filterRelevantPricingItems(
     return [];
   }
 
+  console.log(`\n🔍 Starting pricing filter with ${pricingItems.length} items`);
+  console.log(`📋 Tender: ${tenderDetails.substring(0, 100)}...`);
+
   // Build a simplified list of pricing items for analysis
   const itemsList = pricingItems.map((item, idx) => 
     `${idx}. ${item.name}${item.category ? ` [${item.category}]` : ''}${item.description ? ` - ${item.description}` : ''}`
   ).join('\n');
+
+  console.log(`📦 Items to analyze:\n${itemsList}`);
 
   const prompt = `You are analyzing a tender to determine which pricing items from a company's catalog are relevant.
 
@@ -171,26 +176,81 @@ Your response must be ONLY the JSON array, nothing else. No explanations, no mar
 
     // Parse the response to get indices
     const cleanedResponse = response.trim().replace(/```json\n?|\n?```/g, '').replace(/```/g, '');
-    console.log('AI filtering response:', cleanedResponse);
+    console.log('🤖 AI filtering response:', cleanedResponse);
     
     const relevantIndices: number[] = JSON.parse(cleanedResponse);
+    
+    // Validation: If AI returns ALL items or more than 80%, something is wrong - use rule-based fallback
+    if (relevantIndices.length >= pricingItems.length * 0.8) {
+      console.warn(`⚠️  AI returned ${relevantIndices.length}/${pricingItems.length} items (suspicious). Using rule-based fallback.`);
+      return ruleBasedFilter(tenderDetails, requirements, pricingItems);
+    }
     
     // Filter pricing items based on AI-selected indices
     const filteredItems = relevantIndices
       .filter(idx => idx >= 0 && idx < pricingItems.length)
       .map(idx => pricingItems[idx]);
 
-    console.log(`✓ Filtered ${pricingItems.length} pricing items down to ${filteredItems.length} relevant items`);
-    console.log('Selected items:', filteredItems.map(item => item.name).join(', '));
+    console.log(`✅ Filtered ${pricingItems.length} pricing items down to ${filteredItems.length} relevant items`);
+    console.log('📌 Selected items:', filteredItems.map(item => item.name).join(', '));
     
     return filteredItems;
   } catch (error) {
     console.error('❌ Error filtering pricing items:', error);
-    console.error('This means NO pricing items will be included in the financial proposal');
-    // On error, return empty array to avoid including irrelevant items
-    // This is safer than returning all items
-    return [];
+    console.log('🔄 Falling back to rule-based filtering');
+    return ruleBasedFilter(tenderDetails, requirements, pricingItems);
   }
+}
+
+/**
+ * Rule-based fallback filtering when AI fails or returns suspicious results
+ */
+function ruleBasedFilter(
+  tenderDetails: string,
+  requirements: string,
+  pricingItems: { name: string; description?: string; unit?: string; unit_price: number; currency?: string; category?: string; margin_pct?: number }[]
+): typeof pricingItems {
+  const tenderLower = `${tenderDetails} ${requirements}`.toLowerCase();
+  
+  // Define exclusion keywords
+  const exclusionRules: { keywords: string[]; category?: string }[] = [
+    { keywords: ['water pump', 'pump maintenance', 'pump spare', 'pump repair'], category: 'water/plumbing' },
+    { keywords: ['construction', 'building material', 'cement', 'steel', 'brick'], category: 'construction' },
+    { keywords: ['vehicle', 'car', 'truck', 'transport'], category: 'automotive' },
+  ];
+  
+  // Determine tender type
+  let tenderType: string | null = null;
+  if (tenderLower.includes('web') || tenderLower.includes('website') || tenderLower.includes('software') || tenderLower.includes('app')) {
+    tenderType = 'web/software';
+  } else if (tenderLower.includes('construction') || tenderLower.includes('building')) {
+    tenderType = 'construction';
+  } else if (tenderLower.includes('pump') || tenderLower.includes('water')) {
+    tenderType = 'water/plumbing';
+  }
+  
+  console.log(`🎯 Detected tender type: ${tenderType || 'unknown'}`);
+  
+  const filtered = pricingItems.filter((item) => {
+    const itemText = `${item.name} ${item.description || ''} ${item.category || ''}`.toLowerCase();
+    
+    // Check exclusions
+    for (const rule of exclusionRules) {
+      if (rule.category && rule.category !== tenderType) {
+        for (const keyword of rule.keywords) {
+          if (itemText.includes(keyword)) {
+            console.log(`🚫 Excluded: "${item.name}" (matched: "${keyword}" from ${rule.category})`);
+            return false;
+          }
+        }
+      }
+    }
+    
+    return true;
+  });
+  
+  console.log(`✅ Rule-based filter: ${pricingItems.length} → ${filtered.length} items`);
+  return filtered;
 }
 
 async function generateCoverPage(tenderDetails: string, co: ExtendedCompanyInfo): Promise<string> {
