@@ -59,6 +59,16 @@ async function scrapeImvahoNshya(): Promise<Tender[]> {
       const url = $a.attr('href') || '';
 
       if (!rawTitle || rawTitle.length < 5 || !url) return;
+      
+      // Safety check: ensure the article URL is actually from the amasoko category
+      // This prevents scraping articles that might be incorrectly linked on the page
+      const isFromAmasoko = url.includes('/category/amatangazo/amasoko/') || 
+                           url.includes('/isoko') || 
+                           url.includes('/amasoko');
+      if (!isFromAmasoko) {
+        console.log(`Skipping non-amasoko URL: ${url}`);
+        return;
+      }
 
       // Published date text is in the first <li> of .news-metainfo
       // Format: "30 Ukwakira 2026 Saa 13:58" (Kinyarwanda date)
@@ -78,14 +88,41 @@ async function scrapeImvahoNshya(): Promise<Tender[]> {
       const deadlineHint = rawTitle.match(/deadline[:\s]+(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})/i);
       const deadline = deadlineHint ? deadlineHint[1] : 'Not specified';
 
-      // Skip non-tender content (news, sports, politics)
+      // Skip non-tender content (news, sports, politics, entertainment)
       const lowerTitle = title.toLowerCase();
       const lowerOrg = organization.toLowerCase();
-      const newsKeywords = ['amafoto', 'foto', 'intsinzi', 'yanyagiwe', 'ibitego', 'umupira', 'football', 'soccer', 'police fc', 'apr fc', 'rayon', 'kiyovu', 'politics', 'politiki', 'perezida', 'yasize', 'yabaye', 'imyidagaduro', 'urukino', 'concert', 'musicals', 'ikiganiro', 'interview', 'urupfu', 'intwaro'];
-      const tenderKeywords = ['isoko', 'tender', 'amasoko', 'procurement', 'itangazo', 'gukora', 'gutanga', 'kwita', 'kubaka', 'kugura', 'isuku', 'umutekano', 'serivisi', 'supply', 'construction', 'consultancy', 'services', 'delivery', 'marché', 'travaux', 'fourniture', 'prestation', 'bid', 'rfp', 'provision', 'installation', 'appel', 'offres', 'recrutement', 'recruitment'];
-      const procurementOrg = /centre|hospital|kigo|ikigo|maison|school|ecole|district|umujyi|intara|ministry|minisitere|rbc|rdb|rra|rssb|minaloc|minisante|minagri/.test(lowerOrg);
-      if (newsKeywords.some(kw => lowerTitle.includes(kw) || lowerOrg.includes(kw))) return;
-      if (!tenderKeywords.some(kw => lowerTitle.includes(kw)) && !procurementOrg) return;
+      const fullText = `${lowerTitle} ${lowerOrg}`;
+      
+      const newsKeywords = [
+        'amafoto', 'foto', 'intsinzi', 'yanyagiwe', 'yanyagiye', 'ibitego', 'umupira', 
+        'football', 'soccer', 'police fc', 'apr fc', 'musanze fc', 'rayon', 'kiyovu', 
+        'politics', 'politiki', 'perezida', 'yasize', 'yabaye', 
+        'imyidagaduro', 'urukino', 'concert', 'musicals', 'ikiganiro', 
+        'interview', 'urupfu', 'intwaro', 'amakuru', 'inkuru', 'yibye', 
+        'yafashwe', 'yagiye', 'yashatse', 'ibyamamare', 'imikino', 
+        'umunyamabanga', 'umunyamakuru', 'umukuru', 'yashyinguwe', 'yashizweho', 'yashyizweho',
+        'abakinnyi', 'shampiyona', 'igikombe', 'match', 'goals', 'score',
+        'filimi', 'film', 'sinema', 'comedy', 'show', 'igitaramo',
+        'rutonde', 'kuzamuka', 'yasezeranye', 'yasezeye', 'igihembo',
+        'afcon', 'fifa', 'irushanwa', 'yahishuye', 'irakangurira'
+      ];
+      
+      const tenderKeywords = [
+        'isoko', 'tender', 'amasoko', 'procurement', 'itangazo', 'gukora', 
+        'gutanga', 'kwita', 'kubaka', 'kugura', 'isuku', 'umutekano', 
+        'serivisi', 'supply', 'construction', 'consultancy', 'services', 
+        'delivery', 'marché', 'travaux', 'fourniture', 'prestation', 
+        'bid', 'rfp', 'provision', 'installation', 'appel', 'offres', 
+        'recrutement', 'recruitment', 'gutera', 'gutegura', 'gusaba'
+      ];
+      
+      const procurementOrg = /centre|hospital|kigo|ikigo|maison|school|ecole|district|umujyi|intara|ministry|minisitere|rbc|rdb|rra|rssb|minaloc|minisante|minagri|rema|rura|reb|rwanda\s*(revenue|energy|education|health|transport)|national|public/.test(lowerOrg);
+      
+      // First check: skip obvious news/entertainment content
+      if (newsKeywords.some(kw => fullText.includes(kw))) return;
+      
+      // Second check: must have tender keywords OR be from a procurement organization
+      if (!tenderKeywords.some(kw => fullText.includes(kw)) && !procurementOrg) return;
 
       tenders.push({
         id: stableId('imvahonshya', url),

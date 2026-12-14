@@ -29,6 +29,12 @@ const IMVAHO_NEWS_KEYWORDS = [
   'perezida', 'yasize', 'yabaye', 'imyidagaduro', 'urukino', 'concert',
   'ikiganiro', 'interview', 'urupfu', 'intwaro', 'amakuru', 'politics',
   'ibyamamare', 'inkuru', 'yibye', 'yafashwe', 'yagiye', 'yashatse',
+  'musicals', 'politiki', 'imikino', 'umunyamabanga', 'umunyamakuru', 'umukuru', 
+  'yashyinguwe', 'yashizweho', 'yashyizweho', 'abakinnyi', 'shampiyona', 
+  'igikombe', 'match', 'goals', 'score', 'filimi', 'film', 'sinema',
+  'comedy', 'show', 'igitaramo', 'rutonde', 'kuzamuka', 'yasezeranye',
+  'yasezeye', 'igihembo', 'afcon', 'fifa', 'irushanwa', 'yahishuye',
+  'irakangurira', 'yanyagiye', 'musanze fc',
 ];
 
 const TENDER_KEYWORDS = [
@@ -55,9 +61,14 @@ interface TenderRow {
 function isValidTender(row: TenderRow): boolean {
   if (row.source !== 'ImvahoNshya') return true;
   const text = `${row.title} ${row.organization ?? ''}`.toLowerCase();
+  
+  // First check: reject obvious news/entertainment content
   if (IMVAHO_NEWS_KEYWORDS.some(kw => text.includes(kw))) return false;
+  
+  // Second check: must have tender keywords OR be from a procurement organization
   const hasTenderKw = TENDER_KEYWORDS.some(kw => text.includes(kw));
-  const isProcurementOrg = /centre|hospital|kigo|ikigo|school|ecole|district|umujyi|intara|ministry|minisitere|rbc|rdb|rra|rssb/.test(text);
+  const isProcurementOrg = /centre|hospital|kigo|ikigo|school|ecole|district|umujyi|intara|ministry|minisitere|rbc|rdb|rra|rssb|minaloc|minisante|minagri|rema|rura|reb|rwanda\s*(revenue|energy|education|health|transport)|national|public/.test(text);
+  
   return hasTenderKw || isProcurementOrg;
 }
 
