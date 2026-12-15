@@ -148,9 +148,10 @@ async function parseMarkdownToDocx(markdown: string): Promise<(Paragraph | Table
                           new Paragraph({
                             children: [
                               new ImageRun({
+                                type: 'png',
                                 data: Buffer.from(sigData, 'base64'),
                                 transformation: { width: 150, height: 50 },
-                              }),
+                              } as any),
                             ],
                           }),
                         ],
