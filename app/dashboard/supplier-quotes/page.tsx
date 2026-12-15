@@ -16,6 +16,8 @@ type QuoteRequest = {
   created_at: string;
   responded_at: string | null;
   suppliers: { id: string; name: string; contact_email: string | null; whatsapp: string | null } | null;
+  user_id?: string;
+  profiles?: { id: string; company_name: string; company_email: string | null } | null;
 };
 
 type PricingCategory = { name: string; default_margin_pct: number };
@@ -29,6 +31,7 @@ const STATUS_STYLES: Record<string, string> = {
 
 export default function SupplierQuotesPage() {
   const [quotes, setQuotes]             = useState<QuoteRequest[]>([]);
+  const [receivedQuotes, setReceivedQuotes] = useState<QuoteRequest[]>([]);
   const [categories, setCategories]     = useState<PricingCategory[]>([]);
   const [loading, setLoading]           = useState(true);
   const [expanded, setExpanded]         = useState<string | null>(null);
@@ -38,6 +41,7 @@ export default function SupplierQuotesPage() {
   const [sendingEmail, setSendingEmail] = useState<string | null>(null);
   const [emailMsg, setEmailMsg]         = useState('');
   const [filter, setFilter]             = useState<'all' | 'submitted' | 'pending' | 'accepted'>('all');
+  const [view, setView]                 = useState<'sent' | 'received'>('sent');
 
   const load = async () => {
     setLoading(true);
@@ -49,7 +53,10 @@ export default function SupplierQuotesPage() {
     ]);
     const qData = await qRes.json();
     const cData = await cRes.json();
-    if (qData.success) setQuotes(qData.requests);
+    if (qData.success) {
+      setQuotes(qData.requests || []);
+      setReceivedQuotes(qData.received || []);
+    }
     if (cData.success) setCategories(cData.categories || []);
     setLoading(false);
   };
@@ -96,8 +103,10 @@ export default function SupplierQuotesPage() {
   };
 
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-  const filtered = filter === 'all' ? quotes : quotes.filter(q => q.status === filter);
-  const submittedCount = quotes.filter(q => q.status === 'submitted').length;
+  const currentQuotes = view === 'sent' ? quotes : receivedQuotes;
+  const filtered = filter === 'all' ? currentQuotes : currentQuotes.filter(q => q.status === filter);
+  const submittedCount = currentQuotes.filter(q => q.status === 'submitted').length;
+  const receivedNewCount = receivedQuotes.filter(q => q.status === 'pending').length;
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
@@ -107,16 +116,45 @@ export default function SupplierQuotesPage() {
           <div>
             <h1 className="text-sm font-bold text-gray-900">Supplier Quotes</h1>
             <p className="text-xs text-gray-400 mt-0.5">
-              {quotes.length} request{quotes.length !== 1 ? 's' : ''} sent
-              {submittedCount > 0 && <span className="ml-2 px-2 py-0.5 bg-green-600 text-white text-[10px] font-bold rounded-full">{submittedCount} new</span>}
+              {view === 'sent' ? (
+                <>
+                  {quotes.length} request{quotes.length !== 1 ? 's' : ''} sent
+                  {submittedCount > 0 && <span className="ml-2 px-2 py-0.5 bg-green-600 text-white text-[10px] font-bold rounded-full">{submittedCount} new</span>}
+                </>
+              ) : (
+                <>
+                  {receivedQuotes.length} request{receivedQuotes.length !== 1 ? 's' : ''} received
+                  {receivedNewCount > 0 && <span className="ml-2 px-2 py-0.5 bg-blue-600 text-white text-[10px] font-bold rounded-full">{receivedNewCount} pending</span>}
+                </>
+              )}
             </p>
           </div>
+        </div>
+
+        {/* View tabs: Sent / Received */}
+        <div className="flex gap-2 mt-3 flex-wrap items-center">
+          <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
+            <button onClick={() => setView('sent')}
+              className={`px-4 py-1.5 text-xs font-semibold rounded transition ${view === 'sent' ? 'bg-white text-gray-900 shadow' : 'text-gray-600 hover:text-gray-900'}`}>
+              Sent {quotes.length > 0 && `(${quotes.length})`}
+            </button>
+            <button onClick={() => setView('received')}
+              className={`px-4 py-1.5 text-xs font-semibold rounded transition relative ${view === 'received' ? 'bg-white text-gray-900 shadow' : 'text-gray-600 hover:text-gray-900'}`}>
+              Received {receivedQuotes.length > 0 && `(${receivedQuotes.length})`}
+              {receivedNewCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-2 h-2 bg-blue-600 rounded-full" />
+              )}
+            </button>
+          </div>
+
+          {/* Status filters */}
           <div className="flex gap-1.5">
             {(['all', 'submitted', 'pending', 'accepted'] as const).map(f => (
               <button key={f} onClick={() => setFilter(f)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg capitalize transition ${filter === f ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
                 {f === 'all' ? 'All' : f}
-                {f === 'submitted' && submittedCount > 0 && <span className="ml-1.5 px-1.5 py-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full">{submittedCount}</span>}
+                {f === 'submitted' && view === 'sent' && submittedCount > 0 && <span className="ml-1.5 px-1.5 py-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full">{submittedCount}</span>}
+                {f === 'pending' && view === 'received' && receivedNewCount > 0 && <span className="ml-1.5 px-1.5 py-0.5 bg-blue-500 text-white text-[9px] font-bold rounded-full">{receivedNewCount}</span>}
               </button>
             ))}
           </div>
@@ -138,7 +176,15 @@ export default function SupplierQuotesPage() {
             </svg>
             <p className="text-sm font-medium">No {filter === 'all' ? '' : filter} quote requests</p>
             <p className="text-xs mt-1">
-              {filter === 'all' ? 'Create a quote request from Settings → Suppliers or when generating a proposal.' : `No ${filter} requests yet.`}
+              {view === 'sent' ? (
+                filter === 'all' 
+                  ? 'Create a quote request from Settings → Suppliers or Supplier Directory.' 
+                  : `No ${filter} requests yet.`
+              ) : (
+                filter === 'all'
+                  ? 'No quote requests received yet. Other users can send you quote requests from the Supplier Directory.'
+                  : `No ${filter} received requests yet.`
+              )}
             </p>
           </div>
         )}
@@ -171,11 +217,12 @@ export default function SupplierQuotesPage() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-gray-900 truncate">{qr.title}</p>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      {qr.suppliers?.name && <span className="font-medium">{qr.suppliers.name} · </span>}
+                      {view === 'sent' && qr.suppliers?.name && <span className="font-medium">{qr.suppliers.name} · </span>}
+                      {view === 'received' && qr.profiles?.company_name && <span className="font-medium text-blue-600">From: {qr.profiles.company_name} · </span>}
                       {qr.items?.length || 0} item{(qr.items?.length || 0) !== 1 ? 's' : ''} · {new Date(qr.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                       {qr.category && qr.category !== 'goods' && <span className="ml-1">· {qr.category}</span>}
                     </p>
-                    {qr.supplier_name && (
+                    {qr.supplier_name && view === 'sent' && (
                       <p className="text-xs font-semibold text-green-700 mt-1">Submitted by: {qr.supplier_name}</p>
                     )}
                     {qr.responded_at && (
@@ -195,19 +242,30 @@ export default function SupplierQuotesPage() {
                         {isExpanded ? 'Close' : 'View'}
                       </button>
                     )}
-                    {qr.status === 'pending' && qr.suppliers?.contact_email && (
+                    
+                    {/* For sent quotes */}
+                    {view === 'sent' && qr.status === 'pending' && qr.suppliers?.contact_email && (
                       <button onClick={() => sendEmail(qr)} disabled={sendingEmail === qr.id}
                         className="text-xs font-semibold px-3 py-1.5 bg-gray-900 text-white rounded-lg hover:bg-gray-800 disabled:opacity-50 transition">
                         {sendingEmail === qr.id ? '…' : '✉ Email'}
                       </button>
                     )}
-                    {qr.suppliers?.whatsapp && (
+                    {view === 'sent' && qr.suppliers?.whatsapp && (
                       <a href={`https://wa.me/${qr.suppliers.whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello, please fill in prices here: ${appUrl}/supplier-quote/${qr.token}`)}`}
                         target="_blank" rel="noopener noreferrer"
                         className="text-xs font-semibold px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition">
                         WhatsApp
                       </a>
                     )}
+                    
+                    {/* For received quotes - respond button */}
+                    {view === 'received' && qr.status === 'pending' && (
+                      <a href={`/supplier-quote/${qr.token}`} target="_blank"
+                        className="text-xs font-semibold px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
+                        Respond
+                      </a>
+                    )}
+                    
                     <button onClick={() => navigator.clipboard.writeText(`${appUrl}/supplier-quote/${qr.token}`)}
                       className="text-xs font-semibold px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition">
                       Copy Link

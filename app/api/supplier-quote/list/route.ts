@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
   const { data: { user } } = await client.auth.getUser();
   if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
-  const { data, error } = await client
+  // Get quote requests created by this user
+  const { data: sentRequests, error: sentError } = await client
     .from('supplier_quote_requests')
     .select(`
       id, token, title, items, status, response, response_notes, created_at, responded_at,
@@ -45,9 +46,26 @@ export async function GET(request: NextRequest) {
     .eq('user_id', user.id)
     .order('created_at', { ascending: false });
 
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  // Get quote requests where this user is the target (received quotes)
+  const { data: receivedRequests, error: receivedError } = await client
+    .from('supplier_quote_requests')
+    .select(`
+      id, token, title, items, status, response, response_notes, created_at, responded_at,
+      supplier_name, category, user_id,
+      profiles!supplier_quote_requests_user_id_fkey ( id, company_name, company_email )
+    `)
+    .eq('target_user_id', user.id)
+    .order('created_at', { ascending: false });
 
-  return NextResponse.json({ success: true, requests: data || [] });
+  if (sentError && receivedError) {
+    return NextResponse.json({ success: false, error: sentError.message || receivedError.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ 
+    success: true, 
+    requests: sentRequests || [],
+    received: receivedRequests || []
+  });
 }
 
 /**

@@ -269,35 +269,14 @@ export default function CompanyProfileModal({ open, userId, initialProfile, miss
                       className="block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
                     />
                   </div>
-                  <div>
-                    <label className="text-xs text-gray-500 block mb-1">Stamp</label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={e => { const f = e.target.files?.[0]; if (f) { setStampFile(f); setStampUrl(URL.createObjectURL(f)); } }}
-                      className="block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
-                    />
-                  </div>
                 </div>
 
-                {/* Preview: signature with stamp overlaid */}
-                {(sigUrl || stampUrl) && (
+                {/* Preview: signature */}
+                {sigUrl && (
                   <div className="mt-3 flex items-end gap-4">
-                    {sigUrl && (
-                      <div className="relative inline-block">
-                        <img src={sigUrl} className="h-14 object-contain rounded border border-gray-100 bg-white p-1" alt="signature" />
-                        {stampUrl && (
-                          <img
-                            src={stampUrl}
-                            className="absolute -top-3 -right-3 h-9 w-9 object-contain rounded-full border border-gray-200 bg-white shadow-sm"
-                            alt="stamp"
-                          />
-                        )}
-                      </div>
-                    )}
-                    {stampUrl && !sigUrl && (
-                      <img src={stampUrl} className="h-14 w-14 object-contain rounded-full border border-gray-100 bg-white p-1" alt="stamp" />
-                    )}
+                    <div className="inline-block">
+                      <img src={sigUrl} className="h-14 object-contain rounded border border-gray-100 bg-white p-1" alt="signature" />
+                    </div>
                     <p className="text-xs text-gray-400 pb-1">Preview</p>
                   </div>
                 )}

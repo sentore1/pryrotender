@@ -270,26 +270,13 @@ async function generateCoverPage(tenderDetails: string, co: ExtendedCompanyInfo)
   
   // Build signature section with actual images if available
   let signatureSection = '';
-  if (co.signatureUrl || co.stampUrl) {
-    signatureSection = `\n\n**AUTHORIZED SIGNATORY:**\n\n`;
-    signatureSection += `${co.ownerName || 'Name: __________'}\n`;
-    signatureSection += `${co.ownerTitle || 'Title: __________'}\n\n`;
-    // Combine signature and stamp side by side on same line
-    if (co.signatureUrl && co.stampUrl) {
-      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n`;
-    } else if (co.signatureUrl) {
-      signatureSection += `![Signature](${co.signatureUrl})\n`;
-    } else if (co.stampUrl) {
-      signatureSection += `![Company Stamp](${co.stampUrl})\n`;
-    }
-    signatureSection += `\nDate: ${currentDate}\n`;
+  if (co.signatureUrl) {
+    signatureSection = `\n\n![Signature](${co.signatureUrl})\n`;
   } else {
-    signatureSection = `\n\n**AUTHORIZED SIGNATORY:**\n\n${co.ownerName ? `Name: ${co.ownerName}` : 'Name: __________'}\n${co.ownerTitle ? `Title: ${co.ownerTitle}` : 'Title: __________'}\n\nSignature: __________\n\nDate: ${currentDate}\n`;
+    signatureSection = `\n\n${co.ownerName ? `Name: ${co.ownerName}` : 'Name: __________'}\n${co.ownerTitle ? `Title: ${co.ownerTitle}` : 'Title: __________'}\n\nSignature: __________\n\nDate: ${currentDate}\n`;
   }
   
   return `TENDER SUBMISSION COVER PAGE
-
-<!-- VERSION: 2026-12-14-FIXED-ORDER -->
 
 **TENDER REFERENCE:**  
 ${tenderDetails.split('\n')[0] || 'Tender Reference'}
@@ -311,7 +298,7 @@ Website: ${co.website || '[www.company.rw]'}
 
 **CONFIDENTIALITY NOTICE:**
 
-This document contains proprietary and confidential information. It is intended solely for the recipient organization and may not be disclosed to third parties without prior written consent.${signatureSection}
+This document contains proprietary and confidential information. It is intended solely for the recipient organization and may not be disclosed to third parties without prior written consent.
 
 ---PAGE_BREAK---
 
@@ -537,19 +524,11 @@ async function generateBidSubmissionForm(tenderDetails: string, co: ExtendedComp
   
   // Build signature section with actual images if available
   let signatureSection = '';
-  if (co.signatureUrl || co.stampUrl) {
-    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n`;
-    // Combine signature and stamp side by side on same line
-    if (co.signatureUrl && co.stampUrl) {
-      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n\n`;
-    } else if (co.signatureUrl) {
-      signatureSection += `![Signature](${co.signatureUrl})\n\n`;
-    } else if (co.stampUrl) {
-      signatureSection += `![Company Stamp](${co.stampUrl})\n\n`;
-    }
-    signatureSection += `**Date:** ${currentDate}\n`;
+  if (co.signatureUrl) {
+    // Just the signature image, no text
+    signatureSection = `\n\n![Signature](${co.signatureUrl})\n`;
   } else {
-    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
+    signatureSection = `\n\n**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
   }
   
   return `---PAGE_BREAK---
@@ -589,21 +568,15 @@ We hereby declare that:
 7. We have not been blacklisted or suspended from participating in public procurement.
 8. All information provided in this bid is true, accurate, and complete.
 
+---PAGE_BREAK---
+
 **ACCEPTANCE**
 
 If our bid is accepted, we commit to:
 - Sign the contract within the specified period
 - Provide performance security as required
 - Commence work immediately upon contract signing
-- Deliver all requirements to the specified quality standards
-
-**AUTHORIZED SIGNATORY**
-
-${signatureSection}
-
-**FOR OFFICIAL USE ONLY**
-
-Received by: _____________________  Date: _____________________  Time: _____________________`;
+- Deliver all requirements to the specified quality standards`;
 }
 
 async function generateFinancialProposal(co: ExtendedCompanyInfo, tenderDetails?: string, requirements?: string): Promise<string> {
@@ -613,19 +586,11 @@ async function generateFinancialProposal(co: ExtendedCompanyInfo, tenderDetails?
   
   // Build signature section with actual images if available
   let signatureSection = '';
-  if (co.signatureUrl || co.stampUrl) {
-    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n`;
-    // Combine signature and stamp side by side on same line
-    if (co.signatureUrl && co.stampUrl) {
-      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n\n`;
-    } else if (co.signatureUrl) {
-      signatureSection += `![Signature](${co.signatureUrl})\n\n`;
-    } else if (co.stampUrl) {
-      signatureSection += `![Company Stamp](${co.stampUrl})\n\n`;
-    }
-    signatureSection += `**Date:** ${currentDate}\n`;
+  if (co.signatureUrl) {
+    // Just the signature image, no text
+    signatureSection = `\n\n![Signature](${co.signatureUrl})\n`;
   } else {
-    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
+    signatureSection = `\n\n**Name:** ${co.ownerName || '__________'}\n\n**Title/Position:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
   }
   
   // Build pricing table from pricing items
@@ -781,11 +746,7 @@ ${totalCost > 0 ? `**PAYMENT TERMS**
 
 **PRICE VALIDITY**
 
-This financial proposal remains valid for **90 days** from the date of submission (${currentDate}).
-
-**AUTHORIZED SIGNATORY**
-
-${signatureSection}`;
+This financial proposal remains valid for **90 days** from the date of submission (${currentDate}).`;
 }
 
 async function generateBidderInfoForm(co: ExtendedCompanyInfo): Promise<string> {
@@ -794,19 +755,11 @@ async function generateBidderInfoForm(co: ExtendedCompanyInfo): Promise<string> 
   
   // Build signature section with actual images if available
   let signatureSection = '';
-  if (co.signatureUrl || co.stampUrl) {
-    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n`;
-    // Combine signature and stamp side by side on same line
-    if (co.signatureUrl && co.stampUrl) {
-      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n\n`;
-    } else if (co.signatureUrl) {
-      signatureSection += `![Signature](${co.signatureUrl})\n\n`;
-    } else if (co.stampUrl) {
-      signatureSection += `![Company Stamp](${co.stampUrl})\n\n`;
-    }
-    signatureSection += `**Date:** ${currentDate}\n`;
+  if (co.signatureUrl) {
+    // Just the signature image, no text
+    signatureSection = `\n\n![Signature](${co.signatureUrl})\n`;
   } else {
-    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
+    signatureSection = `\n\n**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
   }
   
   return `---PAGE_BREAK---
@@ -817,56 +770,28 @@ This form must be completed in full and submitted with your tender proposal.
 
 **1. COMPANY LEGAL INFORMATION**
 
-**Full Legal Company Name:**  
-${companyName}
+**Full Legal Company Name:** ${companyName}
+${co.rdbNumber ? `**Company Registration Number (RDB):** ${co.rdbNumber}\n` : '**Company Registration Number (RDB):** _____________________________________\n'}${co.tinNumber ? `**Tax Identification Number (TIN):** ${co.tinNumber}\n` : '**Tax Identification Number (TIN):** _____________________________________\n'}${co.yearEstablished ? `**Date of Registration:** ${co.yearEstablished}\n` : '**Date of Registration:** _____________________________________\n'}**Country of Registration:** Rwanda
+${co.organizationType ? `**Type of Organization:** ${co.organizationType}` : '**Type of Organization:** ☐ Limited Company  ☐ Partnership  ☐ Sole Proprietorship  ☐ NGO  ☐ Other: __________'}
 
-${co.rdbNumber ? `**Company Registration Number (RDB):**  \n${co.rdbNumber}\n\n` : '**Company Registration Number (RDB):**  \n_____________________________________\n\n'}${co.tinNumber ? `**Tax Identification Number (TIN):**  \n${co.tinNumber}\n\n` : '**Tax Identification Number (TIN):**  \n_____________________________________\n\n'}${co.yearEstablished ? `**Date of Registration:**  \n${co.yearEstablished}\n\n` : '**Date of Registration:**  \n_____________________________________\n\n'}**Country of Registration:**  
-Rwanda
+**2. CONTACT INFORMATION**
 
-${co.organizationType ? `**Type of Organization:**  \n${co.organizationType}\n\n` : '**Type of Organization:**  \n☐ Limited Company  ☐ Partnership  ☐ Sole Proprietorship  ☐ NGO  ☐ Other: __________\n\n'}**2. CONTACT INFORMATION**
-
-**Physical Address:**  
-${co.address || '[Street Address, District, Kigali, Rwanda]'}
-
-**Postal Address:**  
-${co.address || '[P.O. Box XXXX, Kigali, Rwanda]'}
-
-**Primary Phone:**  
-${co.phone || '[+250 XXX XXX XXX]'}
-
-**Alternative Phone:**  
-_____________________________________
-
-**Email Address:**  
-${co.email || '[email@company.rw]'}
-
-**Website:**  
-${co.website || '[www.company.rw]'}
+**Physical Address:** ${co.address || '[Street Address, District, Kigali, Rwanda]'}
+**Postal Address:** ${co.address || '[P.O. Box XXXX, Kigali, Rwanda]'}
+**Primary Phone:** ${co.phone || '[+250 XXX XXX XXX]'}
+**Email Address:** ${co.email || '[email@company.rw]'}
+**Website:** ${co.website || '[www.company.rw]'}
 
 **3. AUTHORIZED REPRESENTATIVE**
 
-**Full Name:**  
-${co.ownerName || '_____________________________________'}
-
-**Position/Title:**  
-${co.ownerTitle || '_____________________________________'}
-
-**National ID Number:**  
-_____________________________________
-
-**Phone:**  
-${co.phone || '_____________________________________'}
-
-**Email:**  
-${co.email || '_____________________________________'}
-
-**Power of Attorney:** ☐ Attached  ☐ Not Required
+**Full Name:** ${co.ownerName || '_____________________________________'}
+**Position/Title:** ${co.ownerTitle || '_____________________________________'}
+**Phone:** ${co.phone || '_____________________________________'}
+**Email:** ${co.email || '_____________________________________'}
 
 **4. DECLARATION**
 
 I declare that all information provided in this form is true, accurate, and complete to the best of my knowledge. I understand that any false or misleading information may result in disqualification or contract termination.
-
-**Authorized Signatory:**
 
 ${signatureSection}`;
 }
@@ -889,16 +814,15 @@ async function generateCompanyProfile(co: ExtendedCompanyInfo, detailLevel: stri
   // Build signature section with actual images if available
   let signatureSection = '';
   if (co.signatureUrl || co.stampUrl) {
-    signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n`;
-    // Combine signature and stamp side by side on same line
+    // Compact layout with images after text
+    signatureSection = `**Name:** ${co.ownerName || '__________'}  \n**Title:** ${co.ownerTitle || '__________'}  \n**Date:** ${currentDate}\n\n`;
     if (co.signatureUrl && co.stampUrl) {
-      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n\n`;
+      signatureSection += `![Signature](${co.signatureUrl}) ![Company Stamp](${co.stampUrl})\n`;
     } else if (co.signatureUrl) {
-      signatureSection += `![Signature](${co.signatureUrl})\n\n`;
+      signatureSection += `![Signature](${co.signatureUrl})\n`;
     } else if (co.stampUrl) {
-      signatureSection += `![Company Stamp](${co.stampUrl})\n\n`;
+      signatureSection += `![Company Stamp](${co.stampUrl})\n`;
     }
-    signatureSection += `**Date:** ${currentDate}\n`;
   } else {
     signatureSection = `**Name:** ${co.ownerName || '__________'}\n\n**Title:** ${co.ownerTitle || '__________'}\n\n**Date:** ${currentDate}\n`;
   }

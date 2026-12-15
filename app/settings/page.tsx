@@ -206,7 +206,7 @@ function SettingsPageContent() {
         setSigUrl(p.signature_url || '');
         setStampUrl(p.stamp_url || '');
         setBio(p.company_bio || '');
-        setShowAsSupplier(p.show_as_supplier || false);
+        setShowAsSupplier(p.show_as_supplier !== false); // Default to true if null
         setSupplierCategories(p.supplier_categories || []);
         setRequiredDocs(p.required_documents || []);
         setFormerClients(p.former_clients || []);
@@ -978,44 +978,21 @@ function SettingsPageContent() {
               )}
             </div>
 
-            {/* Signature + Stamp — side by side, stamp overlaid on signature preview */}
+            {/* Signature */}
             <div>
-              <p className="text-xs font-medium text-gray-600 mb-2">Signature &amp; Stamp</p>
-              <div className="grid grid-cols-2 gap-4">
-                {/* Signature */}
-                <div>
-                  <label className="text-xs text-gray-500 block mb-1">Signature</label>
-                  <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) { setSigFile(f); setSigUrl(URL.createObjectURL(f)); } }}
-                    className="block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
-                </div>
-                {/* Stamp */}
-                <div>
-                  <label className="text-xs text-gray-500 block mb-1">Stamp</label>
-                  <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) { setStampFile(f); setStampUrl(URL.createObjectURL(f)); } }}
-                    className="block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
-                </div>
+              <p className="text-xs font-medium text-gray-600 mb-2">Signature</p>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">Upload Signature</label>
+                <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) { setSigFile(f); setSigUrl(URL.createObjectURL(f)); } }}
+                  className="block w-full text-xs text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
               </div>
 
-              {/* Preview: signature with stamp overlaid on top-right corner */}
-              {(sigUrl || stampUrl) && (
+              {/* Preview: signature */}
+              {sigUrl && (
                 <div className="mt-3 flex items-end gap-4">
-                  {sigUrl && (
-                    <div className="relative inline-block">
-                      <img src={sigUrl} className="h-16 object-contain rounded border border-gray-100 bg-white p-1" alt="signature" />
-                      {stampUrl && (
-                        <img
-                          src={stampUrl}
-                          className="absolute -top-3 -right-3 h-10 w-10 object-contain rounded-full border border-gray-200 bg-white shadow-sm"
-                          alt="stamp"
-                        />
-                      )}
-                    </div>
-                  )}
-                  {stampUrl && !sigUrl && (
-                    <div className="inline-block">
-                      <img src={stampUrl} className="h-16 w-16 object-contain rounded-full border border-gray-100 bg-white p-1" alt="stamp" />
-                    </div>
-                  )}
+                  <div className="inline-block">
+                    <img src={sigUrl} className="h-16 object-contain rounded border border-gray-100 bg-white p-1" alt="signature" />
+                  </div>
                   <p className="text-xs text-gray-400 pb-1">Preview — how it appears on proposals</p>
                 </div>
               )}

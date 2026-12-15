@@ -16,7 +16,16 @@ interface DownloadProposalButtonProps {
 
 function cell(text: string, bold = false) {
   return new TableCell({
-    children: [new Paragraph({ children: [new TextRun({ text, bold, size: 20 })] })],
+    children: [new Paragraph({ 
+      children: [new TextRun({ text, bold, size: 22 })],
+      spacing: { before: 60, after: 60 }
+    })],
+    margins: {
+      top: 100,
+      bottom: 100,
+      left: 100,
+      right: 100,
+    },
     borders: {
       top: { style: BorderStyle.SINGLE, size: 1 },
       bottom: { style: BorderStyle.SINGLE, size: 1 },
@@ -34,14 +43,14 @@ function heading(text: string, level: typeof HeadingLevel[keyof typeof HeadingLe
   return new Paragraph({
     text,
     heading: level,
-    spacing: { before: 300, after: 100 },
+    spacing: { before: 400, after: 200 },
   });
 }
 
 function body(text: string) {
   return new Paragraph({
-    children: [new TextRun({ text, size: 20 })],
-    spacing: { after: 100 },
+    children: [new TextRun({ text, size: 22 })],
+    spacing: { after: 120, before: 20 },
   });
 }
 
@@ -61,19 +70,24 @@ async function fetchImageAsBase64(url: string): Promise<string> {
   }
 }
 
-function parseMarkdownToDocx(markdown: string): Paragraph[] {
+async function parseMarkdownToDocx(markdown: string): Promise<(Paragraph | Table)[]> {
   const lines = markdown.split('\n');
-  const elements: Paragraph[] = [];
+  const elements: (Paragraph | Table)[] = [];
   let inTable = false;
   let tableRows: string[][] = [];
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
 
+    // Skip HTML comments
+    if (line.startsWith('<!--') && line.endsWith('-->')) {
+      continue;
+    }
+
     // Skip empty lines
     if (!line) {
       if (!inTable) {
-        elements.push(new Paragraph({ text: '' }));
+        elements.push(new Paragraph({ text: '', spacing: { after: 50 } }));
       }
       continue;
     }
@@ -81,6 +95,130 @@ function parseMarkdownToDocx(markdown: string): Paragraph[] {
     // Handle page breaks
     if (line.includes('---PAGE BREAK---')) {
       elements.push(new Paragraph({ children: [new PageBreak()] }));
+      continue;
+    }
+
+    // Handle image markdown - check for multiple images on same line 
+    if (line.match(/^!\[.*\]\(.+\)$/)) {
+      const imagesOnLine = line.match(/!\[([^\]]*)\]\(([^)]+)\)/g);
+      
+      if (imagesOnLine && imagesOnLine.length > 1) {
+        // Multiple images on same line - simple side by side layout like Canva
+        const images: Array<{alt: string, url: string}> = [];
+        
+        for (const imgMatch of imagesOnLine) {
+          const urlMatch = imgMatch.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+          if (urlMatch) {
+            images.push({ alt: urlMatch[1], url: urlMatch[2] });
+          }
+        }
+        
+        // Find signature and stamp
+        const signature = images.find(img => !img.alt.toLowerCase().includes('stamp'));
+        const stamp = images.find(img => img.alt.toLowerCase().includes('stamp'));
+        
+        if (signature && stamp) {
+          try {
+            const [sigBase64, stampBase64] = await Promise.all([
+              fetchImageAsBase64(signature.url),
+              fetchImageAsBase64(stamp.url)
+            ]);
+            
+            if (sigBase64 && stampBase64) {
+              const sigData = sigBase64.split(',')[1];
+              const stampData = stampBase64.split(',')[1];
+              
+              // Simple table: signature on left, stamp on right - clean and visible
+              const imagesTable = new Table({
+                width: { size: 100, type: WidthType.PERCENTAGE },
+                rows: [
+                  new TableRow({
+                    children: [
+                      // Signature
+                      new TableCell({
+                        borders: {
+                          top: { style: BorderStyle.NONE, size: 0 },
+                          bottom: { style: BorderStyle.NONE, size: 0 },
+                          left: { style: BorderStyle.NONE, size: 0 },
+                          right: { style: BorderStyle.NONE, size: 0 },
+                        },
+                        width: { size: 60, type: WidthType.PERCENTAGE },
+                        verticalAlign: "center",
+                        children: [
+                          new Paragraph({
+                            children: [
+                              new ImageRun({
+                                data: Buffer.from(sigData, 'base64'),
+                                transformation: { width: 150, height: 50 },
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                      // Stamp
+                      new TableCell({
+                        borders: {
+                          top: { style: BorderStyle.NONE, size: 0 },
+                          bottom: { style: BorderStyle.NONE, size: 0 },
+                          left: { style: BorderStyle.NONE, size: 0 },
+                          right: { style: BorderStyle.NONE, size: 0 },
+                        },
+                        width: { size: 40, type: WidthType.PERCENTAGE },
+                        verticalAlign: "center",
+                        children: [
+                          new Paragraph({
+                            children: [
+                              new ImageRun({
+                                data: Buffer.from(stampData, 'base64'),
+                                transformation: { width: 70, height: 70 },
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                    ],
+                  }),
+                ],
+              });
+              
+              elements.push(new Paragraph({ children: [], spacing: { before: 100 } }));
+              elements.push(imagesTable);
+              elements.push(new Paragraph({ children: [], spacing: { after: 100 } }));
+            }
+          } catch (e) {
+            console.error('Failed to load images:', e);
+          }
+        }
+        continue;
+      }
+      
+      // Single image - handle normally
+      const match = line.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+      if (match) {
+        const [, alt, imgUrl] = match;
+        try {
+          const imgBase64 = await fetchImageAsBase64(imgUrl);
+          if (imgBase64) {
+            const base64Data = imgBase64.split(',')[1];
+            elements.push(
+              new Paragraph({
+                children: [
+                  new ImageRun({
+                    data: Buffer.from(base64Data, 'base64'),
+                    transformation: {
+                      width: alt.toLowerCase().includes('stamp') ? 60 : 180,
+                      height: alt.toLowerCase().includes('stamp') ? 60 : 90,
+                    },
+                  }),
+                ],
+                spacing: { before: 100, after: 100 },
+              })
+            );
+          }
+        } catch (e) {
+          console.error('Failed to load image:', imgUrl, e);
+        }
+      }
       continue;
     }
 
@@ -124,9 +262,9 @@ function parseMarkdownToDocx(markdown: string): Paragraph[] {
             })
           ),
         });
-        elements.push(new Paragraph({ children: [] })); // spacing
-        elements.push(table as any);
-        elements.push(new Paragraph({ children: [] })); // spacing
+        elements.push(new Paragraph({ children: [], spacing: { before: 100 } }));
+        elements.push(table);
+        elements.push(new Paragraph({ children: [], spacing: { after: 100 } }));
         tableRows = [];
         inTable = false;
       }
@@ -145,12 +283,22 @@ function parseMarkdownToDocx(markdown: string): Paragraph[] {
         elements.push(new Paragraph({
           text: line.replace(/^- /, ''),
           bullet: { level: 0 },
-          spacing: { after: 50 },
+          spacing: { after: 80 },
         }));
         continue;
       }
 
-      // Handle bold text
+      // Handle numbered lists
+      if (line.match(/^\d+\.\s/)) {
+        elements.push(new Paragraph({
+          text: line.replace(/^\d+\.\s/, ''),
+          numbering: { reference: 'default-numbering', level: 0 },
+          spacing: { after: 80 },
+        }));
+        continue;
+      }
+
+      // Handle bold text with better parsing
       let processedLine = line;
       const boldMatches = processedLine.match(/\*\*([^*]+)\*\*/g);
       
@@ -160,21 +308,29 @@ function parseMarkdownToDocx(markdown: string): Paragraph[] {
         
         processedLine.replace(/\*\*([^*]+)\*\*/g, (match, boldText, offset) => {
           if (offset > lastIndex) {
-            children.push(new TextRun({ text: processedLine.substring(lastIndex, offset), size: 20 }));
+            children.push(new TextRun({ text: processedLine.substring(lastIndex, offset), size: 22 }));
           }
-          children.push(new TextRun({ text: boldText, bold: true, size: 20 }));
+          children.push(new TextRun({ text: boldText, bold: true, size: 22 }));
           lastIndex = offset + match.length;
           return match;
         });
         
         if (lastIndex < processedLine.length) {
-          children.push(new TextRun({ text: processedLine.substring(lastIndex), size: 20 }));
+          children.push(new TextRun({ text: processedLine.substring(lastIndex), size: 22 }));
         }
         
-        elements.push(new Paragraph({ children, spacing: { after: 100 } }));
+        elements.push(new Paragraph({ 
+          children, 
+          spacing: { after: 120, before: 40 },
+          alignment: AlignmentType.LEFT 
+        }));
       } else {
-        // Regular paragraph
-        elements.push(body(processedLine));
+        // Regular paragraph with better spacing
+        elements.push(new Paragraph({
+          children: [new TextRun({ text: processedLine, size: 22 })],
+          spacing: { after: 120, before: 20 },
+          alignment: AlignmentType.LEFT
+        }));
       }
     }
   }
@@ -189,7 +345,9 @@ function parseMarkdownToDocx(markdown: string): Paragraph[] {
         })
       ),
     });
-    elements.push(table as any);
+    elements.push(new Paragraph({ children: [], spacing: { before: 100 } }));
+    elements.push(table);
+    elements.push(new Paragraph({ children: [], spacing: { after: 100 } }));
   }
 
   return elements;
@@ -204,79 +362,8 @@ export default function DownloadProposalButton({
 }: DownloadProposalButtonProps) {
   async function handleDownload() {
     try {
-      // Parse the markdown proposal content
-      let docElements = parseMarkdownToDocx(proposalContent);
-
-      // Add signature and stamp images if available
-      if (signatureUrl || stampUrl) {
-        const signatureParagraphs: Paragraph[] = [];
-        
-        if (signatureUrl) {
-          try {
-            const sigBase64 = await fetchImageAsBase64(signatureUrl);
-            if (sigBase64) {
-              const base64Data = sigBase64.split(',')[1];
-              signatureParagraphs.push(
-                new Paragraph({
-                  children: [
-                    new ImageRun({
-                      type: 'png',
-                      data: Buffer.from(base64Data, 'base64'),
-                      transformation: {
-                        width: 150,
-                        height: 50,
-                      },
-                    }),
-                  ],
-                  spacing: { before: 200, after: 100 },
-                })
-              );
-            }
-          } catch (e) {
-            console.error('Failed to load signature:', e);
-          }
-        }
-
-        if (stampUrl) {
-          try {
-            const stampBase64 = await fetchImageAsBase64(stampUrl);
-            if (stampBase64) {
-              const base64Data = stampBase64.split(',')[1];
-              signatureParagraphs.push(
-                new Paragraph({
-                  children: [
-                    new ImageRun({
-                      type: 'png',
-                      data: Buffer.from(base64Data, 'base64'),
-                      transformation: {
-                        width: 60,
-                        height: 60,
-                      },
-                    }),
-                  ],
-                  spacing: { before: 100, after: 200 },
-                })
-              );
-            }
-          } catch (e) {
-            console.error('Failed to load stamp:', e);
-          }
-        }
-
-        // Replace signature and stamp placeholders with actual images
-        docElements = docElements.map(el => {
-          if (el instanceof Paragraph) {
-            const text = (el as any).text || '';
-            if (text.includes('[Authorized signature') || text.includes('[signature')) {
-              return signatureParagraphs[0] || el;
-            }
-            if (text.includes('[Company stamp') || text.includes('[stamp')) {
-              return signatureParagraphs[1] || el;
-            }
-          }
-          return el;
-        });
-      }
+      // Parse the markdown proposal content (now handles images including side-by-side signature + stamp)
+      const docElements = await parseMarkdownToDocx(proposalContent);
 
       const doc = new Document({
         sections: [{

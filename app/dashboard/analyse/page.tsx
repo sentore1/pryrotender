@@ -122,9 +122,7 @@ function buildDocxTable(tableLines: string[]): Table {
             left:   { style: BorderStyle.SINGLE, size: 4, color: BLACK },
             right:  { style: BorderStyle.SINGLE, size: 4, color: BLACK },
           },
-          shading: rowIdx === 0
-            ? { type: ShadingType.CLEAR, color: 'auto', fill: 'D9D9D9' }
-            : { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' },
+          shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' },
           children: [new Paragraph({
             children: boldRuns(cellText, 20, BLACK),
             spacing: { before: 40, after: 40 },
@@ -186,8 +184,6 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
       hp.companyAddress || '',
       [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '),
       hp.companyWebsite || '',
-      hp.refNumber ? `Ref: ${hp.refNumber}` : '',
-      `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
     ].filter(Boolean);
     bannerCells.push(new TableCell({
       width: { size: bannerCells.length ? 80 : 100, type: WidthType.PERCENTAGE },
@@ -221,7 +217,7 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
         children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { after: 80 } }));
       }
     }
-    const lines = [hp.companyName, hp.companyAddress, [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '), hp.companyWebsite, hp.refNumber ? `Ref: ${hp.refNumber}` : '', `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`].filter(Boolean);
+    const lines = [hp.companyName, hp.companyAddress, [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '), hp.companyWebsite].filter(Boolean);
     lines.forEach((line, idx) => children.push(new Paragraph({ children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })], spacing: { after: 30 } })));
     children.push(new Paragraph({ border: { bottom: { style: 'single', size: 12, color: accent, space: 4 } }, text: '', spacing: { before: 80, after: 80 } }));
     if (hp.headerText) children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: hp.headerText, size: 20, bold: true, color: accent, font: TNR })], spacing: { before: 40, after: 160 } }));
@@ -248,7 +244,7 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
       children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { after: 120 } }));
     }
   }
-  const fallbackLines = [hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite, hp.refNumber ? `Ref: ${hp.refNumber}` : '', `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`].filter(Boolean);
+  const fallbackLines = [hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite].filter(Boolean);
   fallbackLines.forEach((line, idx) => children.push(new Paragraph({ children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })], spacing: { after: 40 } })));
   if (hp.headerText) children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: hp.headerText, size: 22, bold: true, color: BLACK, font: TNR })], spacing: { before: 120, after: 120 }, border: { bottom: { style: 'single', size: 6, color: '999999', space: 4 } } }));
   return children;
@@ -264,6 +260,8 @@ function analyseMdToHtml(content: string): string {
   const ri = (t: string) => t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*/g, '');
   for (const line of lines) {
     const tr = line.trim();
+    // Skip HTML comments
+    if (tr.startsWith('<!--') && tr.endsWith('-->')) continue;
     if (tr.startsWith('|') && tr.endsWith('|')) {
       if (/^\|[\s:|-]+\|$/.test(tr)) continue;
       inTable = true;
@@ -290,6 +288,7 @@ function downloadProposalPdf(
   filename: string,
   logoUrl?: string,
   signatureUrl?: string,
+  stampUrl?: string,
   companyName?: string,
   companyAddress?: string,
   companyPhone?: string,
@@ -306,7 +305,7 @@ function downloadProposalPdf(
   const bodyHtml = analyseMdToHtml(content);
   const color = headerAccentColor || '#1e40af';
   const isBanner = ['blue-banner','green-banner','red-banner','dark-banner'].includes(headerTemplate || '');
-  const infoLines = [companyAddress, [companyPhone, companyEmail].filter(Boolean).join('  |  '), companyWebsite, refNumber ? `Ref: ${refNumber}` : '', `Date: ${dateStr}`].filter(Boolean);
+  const infoLines = [companyAddress, [companyPhone, companyEmail].filter(Boolean).join('  |  '), companyWebsite].filter(Boolean);
 
   let headerHtml = '';
   if (isBanner) {
@@ -340,7 +339,7 @@ function downloadProposalPdf(
   p{font-size:11pt;margin:5px 0;line-height:1.5}
   li{font-size:11pt;margin:3px 0 3px 18px;line-height:1.5}
   table{width:100%;border-collapse:collapse;margin:10px 0;font-size:10pt}
-  th{background:#d9d9d9;font-weight:bold;border:1px solid #000;padding:5px 7px;text-align:left}
+  th{background:transparent;font-weight:bold;border:1px solid #000;padding:5px 7px;text-align:left}
   td{border:1px solid #000;padding:5px 7px}
   @media print{body{padding:15mm 15mm}}
 </style></head><body>
@@ -348,9 +347,7 @@ ${headerHtml}
 <div style="height:16px"></div>
 ${bodyHtml}
 <div style="margin-top:40px">
-  ${companyName ? `<div style="font-weight:bold;font-size:11pt">${companyName}</div>` : ''}
-  <div style="font-size:10pt;color:#444;margin:2px 0 8px">Authorized Signatory</div>
-  ${signatureUrl ? `<img src="${signatureUrl}" style="max-width:180px;max-height:90px;object-fit:contain;margin-top:6px;display:block" />` : ''}
+  ${signatureUrl ? `<img src="${signatureUrl}" style="max-width:180px;max-height:90px;object-fit:contain;display:block" />` : ''}
   ${footerText ? `<div style="margin-top:24px;padding-top:8px;border-top:1px solid #999;font-size:9pt;font-style:italic;color:#555;text-align:center">${footerText.replace(/\n/g, '<br/>')}</div>` : ''}
 </div>
 </body></html>`;
@@ -373,6 +370,7 @@ async function downloadProposalDocx(
   filename: string,
   logoUrl?: string,
   signatureUrl?: string,
+  stampUrl?: string,
   companyName?: string,
   companyAddress?: string,
   companyPhone?: string,
@@ -421,6 +419,13 @@ async function downloadProposalDocx(
 
   while (i < lines.length) {
     const line = lines[i];
+    const trimmed = line.trim();
+
+    // Skip HTML comments
+    if (trimmed.startsWith('<!--') && trimmed.endsWith('-->')) {
+      i++;
+      continue;
+    }
 
     // ── Markdown table block ──
     if (isTableRow(line)) {
@@ -487,20 +492,8 @@ async function downloadProposalDocx(
     i++;
   }
 
-  // ── FOOTER: company name + stamp (no divider line) ───────────
+  // ── FOOTER: company name + signature (no divider line) ───────────
   children.push(new Paragraph({ text: '', spacing: { before: 480 } }));
-
-  if (companyName) {
-    children.push(new Paragraph({
-      children: [new TextRun({ text: companyName, bold: true, size: BODY_SIZE, color: BLACK, font: TNR })],
-      spacing: { after: 40 },
-    }));
-  }
-
-  children.push(new Paragraph({
-    children: [new TextRun({ text: 'Authorized Signatory', size: 20, color: BLACK, font: TNR })],
-    spacing: { after: 120 },
-  }));
 
   if (signatureUrl) {
     const buf = await urlToBuffer(signatureUrl);
@@ -513,7 +506,7 @@ async function downloadProposalDocx(
       children.push(new Paragraph({
         alignment: AlignmentType.LEFT,
         children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
-        spacing: { before: 60 },
+        spacing: { before: 60, after: 60 },
       }));
     }
   }
@@ -551,6 +544,7 @@ type ProposalData = {
   proposalId?: string;
   logoUrl?: string;
   signatureUrl?: string;
+  stampUrl?: string;
   companyName?: string;
   companyAddress?: string;
   companyPhone?: string;
@@ -679,7 +673,7 @@ export default function AnalyseTenderPage() {
       if (user?.id) {
         const { data: p, error: pErr } = await supabase
           .from('profiles')
-          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,logo_url,signature_url,proposal_header_image_url,proposal_header_text,proposal_footer_text,proposal_header_template,proposal_header_accent_color')
+          .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,logo_url,signature_url,stamp_url,proposal_header_image_url,proposal_header_text,proposal_footer_text,proposal_header_template,proposal_header_accent_color')
           .eq('id', user.id)
           .single();
         if (p) profileData = p;
@@ -687,7 +681,7 @@ export default function AnalyseTenderPage() {
           // New design columns not in the DB yet — fall back to base columns
           const { data: basic } = await supabase
             .from('profiles')
-            .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,logo_url,signature_url')
+            .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,logo_url,signature_url,stamp_url')
             .eq('id', user.id)
             .single();
           profileData = basic;
@@ -714,6 +708,7 @@ export default function AnalyseTenderPage() {
           // Prefer client-side profile (reliable) over API response
           logoUrl: profileData?.logo_url || data.profile?.logoUrl,
           signatureUrl: profileData?.signature_url || data.profile?.signatureUrl,
+          stampUrl: profileData?.stamp_url || data.profile?.stampUrl,
           companyName: profileData?.company_name || data.profile?.companyName,
           companyAddress: profileData?.company_address || data.profile?.companyAddress,
           companyPhone: profileData?.company_phone || data.profile?.companyPhone,
@@ -938,28 +933,28 @@ export default function AnalyseTenderPage() {
               <div className="flex gap-2">
                 <button onClick={() => navigator.clipboard.writeText(proposal.content)} className="text-xs text-gray-500 hover:text-blue-600 px-2 py-1 rounded hover:bg-gray-50">Copy</button>
                 <button
-                  onClick={() => downloadProposalDocx(proposal.content, `proposal_${tenderFilename}.docx`, proposal.logoUrl, proposal.signatureUrl, proposal.companyName, proposal.companyAddress, proposal.companyPhone, proposal.companyEmail, proposal.companyWebsite, proposal.refNumber, proposal.headerImageUrl, proposal.headerText, proposal.footerText, proposal.headerTemplate, proposal.headerAccentColor)}
+                  onClick={() => downloadProposalDocx(proposal.content, `proposal_${tenderFilename}.docx`, proposal.logoUrl, proposal.signatureUrl, proposal.stampUrl, proposal.companyName, proposal.companyAddress, proposal.companyPhone, proposal.companyEmail, proposal.companyWebsite, proposal.refNumber, proposal.headerImageUrl, proposal.headerText, proposal.footerText, proposal.headerTemplate, proposal.headerAccentColor)}
                   className="text-xs bg-blue-600 text-white hover:bg-blue-700 px-3 py-1.5 rounded-lg font-semibold">
                   ↓ Download DOCX
                 </button>
                 <button
-                  onClick={() => downloadProposalPdf(proposal.content, `proposal_${tenderFilename}`, proposal.logoUrl, proposal.signatureUrl, proposal.companyName, proposal.companyAddress, proposal.companyPhone, proposal.companyEmail, proposal.companyWebsite, proposal.refNumber, proposal.headerImageUrl, proposal.headerText, proposal.footerText, proposal.headerTemplate, proposal.headerAccentColor)}
+                  onClick={() => downloadProposalPdf(proposal.content, `proposal_${tenderFilename}`, proposal.logoUrl, proposal.signatureUrl, proposal.stampUrl, proposal.companyName, proposal.companyAddress, proposal.companyPhone, proposal.companyEmail, proposal.companyWebsite, proposal.refNumber, proposal.headerImageUrl, proposal.headerText, proposal.footerText, proposal.headerTemplate, proposal.headerAccentColor)}
                   className="text-xs bg-red-600 text-white hover:bg-red-700 px-3 py-1.5 rounded-lg font-semibold">
                   ↓ PDF
                 </button>
               </div>
             </div>
 
-            {/* Stamp/signature preview */}
+            {/* Signature preview */}
             {(proposal.logoUrl || proposal.signatureUrl) && (
               <div className="flex items-center justify-between px-4 py-3 bg-gray-50 rounded-lg border border-gray-100">
                 {proposal.logoUrl && (
                   <img src={proposal.logoUrl} alt="Company logo" className="h-10 object-contain" />
                 )}
-                <div className="text-right">
+                <div className="text-right flex flex-col items-end gap-1">
                   {proposal.companyName && <p className="text-xs font-semibold text-gray-700">{proposal.companyName}</p>}
                   {proposal.signatureUrl && (
-                    <img src={proposal.signatureUrl} alt="Signature/Stamp" className="h-12 object-contain ml-auto mt-1" />
+                    <img src={proposal.signatureUrl} alt="Signature" className="h-12 object-contain" />
                   )}
                 </div>
               </div>
@@ -967,7 +962,7 @@ export default function AnalyseTenderPage() {
 
             <MarkdownRenderer content={proposal.content} />
 
-            {/* Bottom stamp */}
+            {/* Bottom signature */}
             {(proposal.logoUrl || proposal.signatureUrl) && (
               <div className="flex items-end justify-between pt-4 border-t border-gray-100">
                 <div>

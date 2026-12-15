@@ -148,8 +148,6 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
       hp.companyAddress,
       [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '),
       hp.companyWebsite,
-      hp.refNumber ? `Ref: ${hp.refNumber}` : '',
-      `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
     ].filter(Boolean);
 
     bannerCells.push(new TableCell({
@@ -201,8 +199,6 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
       hp.companyName, hp.companyAddress,
       [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '),
       hp.companyWebsite,
-      hp.refNumber ? `Ref: ${hp.refNumber}` : '',
-      `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
     ].filter(Boolean).map((l, i) => [l, i] as [string, number])) {
       children.push(new Paragraph({
         children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })],
@@ -257,8 +253,6 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
   }
   for (const [line, idx] of [
     hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite,
-    hp.refNumber ? `Ref: ${hp.refNumber}` : '',
-    `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
   ].filter(Boolean).map((l, i) => [l, i] as [string, number])) {
     children.push(new Paragraph({
       children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })],
@@ -349,25 +343,102 @@ async function downloadDocx(content: string, filename: string) {
       const line = lines[i];
       const trimmed = line.trim();
 
+      // Skip HTML comments
+      if (trimmed.startsWith('<!--') && trimmed.endsWith('-->')) {
+        i++;
+        continue;
+      }
+
       // Skip empty lines at the start
       if (!trimmed && i === 0) {
         i++;
         continue;
       }
 
-      // Handle image markdown ![alt](url) - check for consecutive images to stack them
+      // Handle image markdown ![alt](url) - check for multiple images on same line (side by side) or consecutive lines (stacked)
       if (trimmed.match(/^!\[.*\]\(.+\)$/)) {
         console.log('Found image markdown:', trimmed);
         
-        // Collect all consecutive image lines
+        // Check if this line contains multiple images (side by side format: ![img1](url1) ![img2](url2))
+        const imagesOnLine = trimmed.match(/!\[([^\]]*)\]\(([^)]+)\)/g);
+        
+        if (imagesOnLine && imagesOnLine.length > 1) {
+          console.log(`Found ${imagesOnLine.length} images on same line - simple side by side`);
+          
+          // Extract image info
+          const images: Array<{alt: string, url: string}> = [];
+          for (const imgMatch of imagesOnLine) {
+            const urlMatch = imgMatch.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+            if (urlMatch) {
+              images.push({ alt: urlMatch[1], url: urlMatch[2] });
+            }
+          }
+          
+          // Find signature and stamp
+          const signature = images.find(img => !img.alt.toLowerCase().includes('stamp'));
+          const stamp = images.find(img => img.alt.toLowerCase().includes('stamp'));
+          
+          if (signature && stamp) {
+            try {
+              const [sigBuf, stampBuf] = await Promise.all([
+                urlToBuffer(signature.url),
+                urlToBuffer(stamp.url)
+              ]);
+              
+              if (sigBuf && stampBuf) {
+                const sigType = detectImageType(sigBuf);
+                const stampType = detectImageType(stampBuf);
+                
+                // Simple clean table: signature on left, stamp on right
+                const imagesTable = new Table({
+                  width: { size: 100, type: WidthType.PERCENTAGE },
+                  rows: [
+                    new TableRow({
+                      children: [
+                        new TableCell({
+                          borders: { top: { style: BorderStyle.NONE, size: 0 }, bottom: { style: BorderStyle.NONE, size: 0 }, left: { style: BorderStyle.NONE, size: 0 }, right: { style: BorderStyle.NONE, size: 0 } },
+                          width: { size: 60, type: WidthType.PERCENTAGE },
+                          verticalAlign: "center",
+                          children: [new Paragraph({
+                            alignment: AlignmentType.LEFT,
+                            children: [new ImageRun({ data: sigBuf, transformation: { width: 150, height: 50 }, type: sigType })],
+                          })],
+                        }),
+                        new TableCell({
+                          borders: { top: { style: BorderStyle.NONE, size: 0 }, bottom: { style: BorderStyle.NONE, size: 0 }, left: { style: BorderStyle.NONE, size: 0 }, right: { style: BorderStyle.NONE, size: 0 } },
+                          width: { size: 40, type: WidthType.PERCENTAGE },
+                          verticalAlign: "center",
+                          children: [new Paragraph({
+                            alignment: AlignmentType.LEFT,
+                            children: [new ImageRun({ data: stampBuf, transformation: { width: 70, height: 70 }, type: stampType })],
+                          })],
+                        }),
+                      ],
+                    }),
+                  ],
+                });
+                
+                children.push(imagesTable);
+                children.push(new Paragraph({ text: '', spacing: { after: 120 } }));
+              }
+            } catch (err) {
+              console.error('Failed to load images:', err);
+            }
+          }
+          
+          i++;
+          continue;
+        }
+        
+        // Single image per line - collect consecutive image lines and stack them
         const imageLines: string[] = [line];
         let j = i + 1;
-        while (j < lines.length && lines[j].trim().match(/^!\[.*\]\(.+\)$/)) {
+        while (j < lines.length && lines[j].trim().match(/^!\[.*\]\(.+\)$/) && !lines[j].trim().match(/!\[([^\]]*)\]\(([^)]+)\).*!\[([^\]]*)\]\(([^)]+)\)/)) {
           imageLines.push(lines[j]);
           j++;
         }
         
-        console.log(`Found ${imageLines.length} consecutive image(s) to process`);
+        console.log(`Found ${imageLines.length} consecutive image(s) to stack vertically`);
         
         // Process all images and stack them vertically in separate paragraphs
         let successfulImages = 0;
@@ -512,21 +583,7 @@ async function downloadDocx(content: string, filename: string) {
       children.push(new Paragraph({
         alignment: AlignmentType.LEFT,
         children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
-        spacing: { before: 60, after: stampUrl ? 20 : 60 }, // Less spacing if stamp follows
-      }));
-    }
-  }
-  
-  if (stampUrl) {
-    const buf = await urlToBuffer(stampUrl);
-    if (buf) {
-      const imgType = detectImageType(buf);
-      const nat = await getImageDimensions(buf);
-      const { width, height } = nat ? scaleToFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
-      children.push(new Paragraph({
-        alignment: AlignmentType.LEFT,
-        children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
-        spacing: { before: sigUrl ? 0 : 60, after: 60 },
+        spacing: { before: 60, after: 60 },
       }));
     }
   }
@@ -579,6 +636,12 @@ function mdToHtml(content: string): string {
       const line = lines[i];
       const trimmed = line.trim();
 
+      // Skip HTML comments
+      if (trimmed.startsWith('<!--') && trimmed.endsWith('-->')) {
+        i++;
+        continue;
+      }
+
       // Table rows
       if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
         if (/^\|[\s:|-]+\|$/.test(trimmed)) { i++; continue; } // separator
@@ -608,12 +671,42 @@ function mdToHtml(content: string): string {
       if (bm)                              { html += `<li>${renderInline(bm[1])}</li>`; i++; continue; }
       if (trimmed === '')                  { html += '<br/>'; i++; continue; }
       
-      // Check for consecutive image markdown - stack them vertically
+      // Check for image markdown - simple side by side layout
       if (trimmed.match(/^!\[.*\]\(.+\)$/)) {
-        // Collect all consecutive images
+        // Check if this line contains multiple images
+        const imagesOnLine = trimmed.match(/!\[([^\]]*)\]\(([^)]+)\)/g);
+        
+        if (imagesOnLine && imagesOnLine.length > 1) {
+          // Multiple images - simple clean side by side display
+          html += '<div style="display:flex;gap:15px;margin:10px 0;align-items:center;">';
+          
+          const images: Array<{alt: string, src: string}> = [];
+          for (const imgMatch of imagesOnLine) {
+            const match = imgMatch.match(/!\[([^\]]*)\]\(([^)]+)\)/);
+            if (match) {
+              images.push({ alt: match[1], src: match[2] });
+            }
+          }
+          
+          const signature = images.find(img => !img.alt.toLowerCase().includes('stamp'));
+          const stamp = images.find(img => img.alt.toLowerCase().includes('stamp'));
+          
+          if (signature) {
+            html += `<img src="${signature.src}" alt="${signature.alt}" style="max-width:150px;max-height:50px;object-fit:contain;" />`;
+          }
+          if (stamp) {
+            html += `<img src="${stamp.src}" alt="${stamp.alt}" style="max-width:70px;max-height:70px;object-fit:contain;" />`;
+          }
+          
+          html += '</div>';
+          i++;
+          continue;
+        }
+        
+        // Single image per line - check for consecutive images to stack vertically
         const imageLines: string[] = [line];
         let j = i + 1;
-        while (j < lines.length && lines[j].trim().match(/^!\[.*\]\(.+\)$/)) {
+        while (j < lines.length && lines[j].trim().match(/^!\[.*\]\(.+\)$/) && !lines[j].trim().match(/!\[([^\]]*)\]\(([^)]+)\).*!\[([^\]]*)\]\(([^)]+)\)/)) {
           imageLines.push(lines[j]);
           j++;
         }
@@ -756,7 +849,7 @@ async function downloadPdf(content: string, tenderName: string) {
 ${(() => {
   const isBanner = ['blue-banner','green-banner','red-banner','dark-banner'].includes(headerTemplate);
   const color = headerAccentColor || '#1e40af';
-  const infoLines = [companyAddress, [companyPhone, companyEmail].filter(Boolean).join('  |  '), companyWebsite, refNumber ? `Ref: ${refNumber}` : '', `Date: ${dateStr}`].filter(Boolean);
+  const infoLines = [companyAddress, [companyPhone, companyEmail].filter(Boolean).join('  |  '), companyWebsite].filter(Boolean);
   if (isBanner) {
     return `<div class="tpl-banner" style="background:${color}">
       ${logoUrl ? `<img src="${logoUrl}" style="max-height:55px;object-fit:contain;filter:brightness(10)" />` : ''}
@@ -788,7 +881,6 @@ ${(() => {
     ${companyPhone   ? `<div class="header-info">${companyPhone}</div>`        : ''}
     ${companyEmail   ? `<div class="header-info">${companyEmail}</div>`        : ''}
     ${companyWebsite ? `<div class="header-info">${companyWebsite}</div>`      : ''}
-    ${refNumber      ? `<div class="header-info">Ref: ${refNumber}</div>`      : ''}
     <div class="header-info">Date: ${dateStr}</div>
     ${headerText ? `<div class="custom-header-text">${headerText}</div>` : ''}`;
 })()}

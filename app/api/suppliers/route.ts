@@ -35,14 +35,48 @@ export async function GET(request: NextRequest) {
   const { data: { user } } = await client.auth.getUser();
   if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
-  const { data, error } = await client
+  // Get manually added suppliers from 'suppliers' table
+  const { data: manualSuppliers, error: manualError } = await client
     .from('suppliers')
     .select('*')
     .eq('user_id', user.id)
     .order('name');
 
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  return NextResponse.json({ success: true, suppliers: data || [] });
+  if (manualError) return NextResponse.json({ success: false, error: manualError.message }, { status: 500 });
+
+  // Get saved suppliers from 'saved_suppliers' table (from supplier directory)
+  const { data: savedSuppliers, error: savedError } = await client
+    .from('saved_suppliers')
+    .select(`
+      supplier_user_id,
+      profiles:supplier_user_id (
+        id,
+        company_name,
+        company_email,
+        company_phone
+      )
+    `)
+    .eq('user_id', user.id);
+
+  if (savedError) {
+    console.error('Error fetching saved suppliers:', savedError);
+  }
+
+  // Combine both lists
+  const allSuppliers = [
+    ...(manualSuppliers || []),
+    ...(savedSuppliers || []).map((s: any) => ({
+      id: s.profiles?.id || s.supplier_user_id,
+      name: s.profiles?.company_name || 'Unknown Supplier',
+      contact_email: s.profiles?.company_email,
+      whatsapp: s.profiles?.company_phone,
+      user_id: user.id,
+      label: 'From Directory',
+      notes: null,
+    }))
+  ];
+
+  return NextResponse.json({ success: true, suppliers: allSuppliers });
 }
 
 /** POST /api/suppliers — create or update */

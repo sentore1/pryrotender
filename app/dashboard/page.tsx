@@ -68,7 +68,7 @@ async function buildHeader(hp: {
         }));
       }
     }
-    const infoLines = [hp.companyName, hp.companyAddress, [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '), hp.companyWebsite, hp.refNumber ? `Ref: ${hp.refNumber}` : '', `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`].filter(Boolean);
+    const infoLines = [hp.companyName, hp.companyAddress, [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '), hp.companyWebsite].filter(Boolean);
     cells.push(new TableCell({
       width: { size: cells.length ? 80 : 100, type: WidthType.PERCENTAGE },
       shading: { type: ShadingType.CLEAR, color: 'auto', fill: accent },
@@ -91,7 +91,7 @@ async function buildHeader(hp: {
         out.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { after: 80 } }));
       }
     }
-    [hp.companyName, hp.companyAddress, [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '), hp.companyWebsite, hp.refNumber ? `Ref: ${hp.refNumber}` : '', `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`].filter(Boolean).forEach((line, idx) => out.push(new Paragraph({ children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })], spacing: { after: 30 } })));
+    [hp.companyName, hp.companyAddress, [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '), hp.companyWebsite].filter(Boolean).forEach((line, idx) => out.push(new Paragraph({ children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })], spacing: { after: 30 } })));
     out.push(new Paragraph({ border: { bottom: { style: 'single', size: 12, color: accent, space: 4 } }, text: '', spacing: { before: 80, after: 80 } }));
     if (hp.headerText) out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: hp.headerText, size: 20, bold: true, color: accent, font: TNR })], spacing: { after: 160 } }));
     return out;
@@ -117,7 +117,7 @@ async function buildHeader(hp: {
       out.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { after: 120 } }));
     }
   }
-  [hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite, hp.refNumber ? `Ref: ${hp.refNumber}` : '', `Date: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`].filter(Boolean).forEach((line, idx) => out.push(new Paragraph({ children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })], spacing: { after: 40 } })));
+  [hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite].filter(Boolean).forEach((line, idx) => out.push(new Paragraph({ children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })], spacing: { after: 40 } })));
   if (hp.headerText) out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: hp.headerText, size: 22, bold: true, color: BLACK, font: TNR })], spacing: { before: 120, after: 120 }, border: { bottom: { style: 'single', size: 6, color: '999999', space: 4 } } }));
   return out;
 }
@@ -207,49 +207,83 @@ async function downloadDocx(markdown: string, title: string) {
       const line = lines[i];
       const trimmed = line.trim();
 
+      // Skip HTML comments
+      if (trimmed.startsWith('<!--') && trimmed.endsWith('-->')) {
+        i++;
+        continue;
+      }
+
       // Skip empty lines at start
       if (!trimmed && i === 0) { i++; continue; }
 
-      // Handle image markdown ![alt](url) - check for consecutive images to place side by side
+      // Handle image markdown ![alt](url) - simple side by side layout
       if (trimmed.match(/^!\[.*\]\(.+\)$/)) {
-        // Check if this line contains multiple images (side by side format)
+        // Check if this line contains multiple images
         const imagesOnLine = trimmed.match(/!\[([^\]]*)\]\(([^)]+)\)/g);
         
         if (imagesOnLine && imagesOnLine.length > 1) {
-          // Multiple images on same line - place them side by side in a table
-          const imageCells: TableCell[] = [];
+          // Multiple images on same line - simple clean side by side
+          const images: Array<{alt: string, url: string}> = [];
           
           for (const imgMatch of imagesOnLine) {
             const urlMatch = imgMatch.match(/!\[([^\]]*)\]\(([^)]+)\)/);
             if (urlMatch) {
-              const imgUrl = urlMatch[2];
-              try {
-                const buf = await fetchBuf(imgUrl);
-                if (buf) {
-                  const imgType = detectImgType(buf);
-                  const nat = await getImgDims(buf);
-                  const { width, height } = nat ? scaleFit(nat.width, nat.height, 180, 90) : { width: 160, height: 70 };
-                  imageCells.push(new TableCell({
-                    borders: { top: { style: BorderStyle.NONE, size: 0 }, bottom: { style: BorderStyle.NONE, size: 0 }, left: { style: BorderStyle.NONE, size: 0 }, right: { style: BorderStyle.NONE, size: 0 } },
-                    children: [new Paragraph({
-                      alignment: AlignmentType.LEFT,
-                      children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
-                    })],
-                  }));
-                }
-              } catch (err) {
-                console.error('Failed to load image:', imgUrl, err);
-              }
+              images.push({ alt: urlMatch[1], url: urlMatch[2] });
             }
           }
           
-          if (imageCells.length > 0) {
-            children.push(new Table({
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              rows: [new TableRow({ children: imageCells })],
-            }));
-            children.push(new Paragraph({ text: '', spacing: { after: 60 } }));
+          // Find signature and stamp
+          const signature = images.find(img => !img.alt.toLowerCase().includes('stamp'));
+          const stamp = images.find(img => img.alt.toLowerCase().includes('stamp'));
+          
+          if (signature && stamp) {
+            try {
+              const [sigBuf, stampBuf] = await Promise.all([
+                fetchBuf(signature.url),
+                fetchBuf(stamp.url)
+              ]);
+              
+              if (sigBuf && stampBuf) {
+                const sigType = detectImgType(sigBuf);
+                const stampType = detectImgType(stampBuf);
+                
+                // Simple table: signature on left, stamp on right
+                const imagesTable = new Table({
+                  width: { size: 100, type: WidthType.PERCENTAGE },
+                  rows: [
+                    new TableRow({
+                      children: [
+                        new TableCell({
+                          borders: { top: { style: BorderStyle.NONE, size: 0 }, bottom: { style: BorderStyle.NONE, size: 0 }, left: { style: BorderStyle.NONE, size: 0 }, right: { style: BorderStyle.NONE, size: 0 } },
+                          width: { size: 60, type: WidthType.PERCENTAGE },
+                          verticalAlign: "center",
+                          children: [new Paragraph({
+                            alignment: AlignmentType.LEFT,
+                            children: [new ImageRun({ data: sigBuf, transformation: { width: 150, height: 50 }, type: sigType })],
+                          })],
+                        }),
+                        new TableCell({
+                          borders: { top: { style: BorderStyle.NONE, size: 0 }, bottom: { style: BorderStyle.NONE, size: 0 }, left: { style: BorderStyle.NONE, size: 0 }, right: { style: BorderStyle.NONE, size: 0 } },
+                          width: { size: 40, type: WidthType.PERCENTAGE },
+                          verticalAlign: "center",
+                          children: [new Paragraph({
+                            alignment: AlignmentType.LEFT,
+                            children: [new ImageRun({ data: stampBuf, transformation: { width: 70, height: 70 }, type: stampType })],
+                          })],
+                        }),
+                      ],
+                    }),
+                  ],
+                });
+                
+                children.push(imagesTable);
+                children.push(new Paragraph({ text: '', spacing: { after: 60 } }));
+              }
+            } catch (err) {
+              console.error('Failed to load images:', err);
+            }
           }
+          
           i++;
           continue;
         }
@@ -349,17 +383,7 @@ async function downloadDocx(markdown: string, title: string) {
       const imgType = detectImgType(buf);
       const nat = await getImgDims(buf);
       const { width, height } = nat ? scaleFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
-      children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: 60, after: stampUrl ? 20 : 60 } }));
-    }
-  }
-  
-  if (stampUrl) {
-    const buf = await fetchBuf(stampUrl);
-    if (buf) {
-      const imgType = detectImgType(buf);
-      const nat = await getImgDims(buf);
-      const { width, height } = nat ? scaleFit(nat.width, nat.height, 200, 100) : { width: 180, height: 80 };
-      children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: sigUrl ? 0 : 60, after: 60 } }));
+      children.push(new Paragraph({ alignment: AlignmentType.LEFT, children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })], spacing: { before: 60, after: 60 } }));
     }
   }
   
@@ -508,26 +532,13 @@ function TenderCard({
 
   return (
     <article
-      className={`rounded-2xl p-4 transition-all duration-150 ${selected || generating ? 'bg-[#F5F7FA]' : 'bg-white hover:bg-[#F5F7FA]'} ${(selected || generating) ? 'relative overflow-hidden' : ''}`}
+      className={`rounded-2xl p-4 transition-all duration-150 ${selected || generating ? 'bg-[#F5F7FA]' : 'bg-white hover:bg-[#F5F7FA]'}`}
       style={{ 
         boxShadow: (selected || generating) 
-          ? '0 4px 16px rgba(15,23,42,0.12)' 
+          ? '0 0 0 3px rgba(59, 130, 246, 0.3), 0 8px 24px rgba(59, 130, 246, 0.25), 0 4px 12px rgba(168, 85, 247, 0.15)' 
           : '0 2px 12px rgba(15,23,42,0.10), 0 1px 4px rgba(15,23,42,0.06), 0 0 0 1px rgba(15,23,42,0.04)' 
       }}
     >
-      {(selected || generating) && (
-        <div 
-          className="absolute inset-0 rounded-2xl pointer-events-none"
-          style={{
-            padding: '2px',
-            background: 'linear-gradient(135deg, #3b82f6 0%, #a855f7 100%)',
-            mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-            maskComposite: 'exclude',
-            WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-            WebkitMaskComposite: 'xor'
-          }}
-        />
-      )}
       {/* Top row */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -949,9 +960,9 @@ function ProposalStudio({
         {selectedTender && (
           <div className="p-3.5 rounded-2xl bg-[#F5F7FA] border border-[#E2E8F0] space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold bg-emerald-600 text-white px-2.5 py-1 rounded-xl">RDB ✓</span>
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold bg-emerald-600 text-white px-2.5 py-1 rounded-xl">Tax Clearance ✓</span>
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold bg-emerald-600 text-white px-2.5 py-1 rounded-xl">RSSB ✓</span>
+              <span className="inline-flex items-center gap-1 text-[9px] font-semibold bg-emerald-600 text-white px-1.5 py-0.5 rounded-lg">RDB ✓</span>
+              <span className="inline-flex items-center gap-1 text-[9px] font-semibold bg-emerald-600 text-white px-1.5 py-0.5 rounded-lg">Tax Clearance ✓</span>
+              <span className="inline-flex items-center gap-1 text-[9px] font-semibold bg-emerald-600 text-white px-1.5 py-0.5 rounded-lg">RSSB ✓</span>
             </div>
             <h3 className="font-bold text-[13px] text-[#0F172A] leading-snug line-clamp-2">{selectedTender.title}</h3>
           </div>
@@ -1919,8 +1930,8 @@ function DashboardContent() {
               </svg>
               <h2 className="font-bold text-[14px] tracking-[-0.02em] text-[#0F172A] truncate">Generated Proposal</h2>
               {proposal && !generating && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-md bg-emerald-600 text-white shrink-0">
-                  <svg xmlns="http://www.w3.org/2000/svg" className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/></svg>
+                <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-600 text-white shrink-0">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-2 h-2" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/></svg>
                   Ready
                 </span>
               )}

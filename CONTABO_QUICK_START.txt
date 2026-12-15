@@ -1,0 +1,151 @@
+═══════════════════════════════════════════════════════════════════════
+  CONTABO SERVER - QUICK SETUP FOR AUTOMATED TENDER SCRAPING
+═══════════════════════════════════════════════════════════════════════
+
+🎯 GOAL: Run tender scraper automatically every day at 9:00 AM Rwanda time
+
+📋 INSTRUCTIONS:
+
+──────────────────────────────────────────────────────────────────────
+Step 1: Connect to Your Server
+──────────────────────────────────────────────────────────────────────
+
+ssh root@84.247.178.165
+
+(Enter your password when prompted)
+
+──────────────────────────────────────────────────────────────────────
+Step 2: Run the Setup Script
+──────────────────────────────────────────────────────────────────────
+
+Copy and paste this ENTIRE block into your terminal:
+
+curl -sL https://raw.githubusercontent.com/YOUR-REPO/main/setup-contabo-cron.sh | bash
+
+OR if you have the file locally on the server:
+
+bash /path/to/setup-contabo-cron.sh
+
+OR manually create the cron (copy entire block below):
+
+──────────────────────────────────────────────────────────────────────
+MANUAL SETUP (Copy everything between the lines)
+──────────────────────────────────────────────────────────────────────
+
+mkdir -p /root/scripts
+
+cat > /root/scripts/scrape-tenders.sh << 'EOF'
+#!/bin/bash
+API_URL="https://tender.pryro.com/api/cron/new-tenders"
+CRON_SECRET="tender-cron-secret-2024"
+LOG_FILE="/var/log/tender-scraper.log"
+echo "=============================================">>"$LOG_FILE"
+echo "Tender Scraper - $(date '+%Y-%m-%d %H:%M:%S')">>"$LOG_FILE"
+RESPONSE=$(curl -s -w "\nHTTP:%{http_code}" -X POST "$API_URL" -H "x-cron-secret: $CRON_SECRET" --max-time 300 2>&1)
+HTTP_CODE=$(echo "$RESPONSE"|grep "HTTP:"|cut -d':' -f2)
+echo "Response: $HTTP_CODE">>"$LOG_FILE"
+echo "$RESPONSE"|sed '/HTTP:/d'>>"$LOG_FILE"
+[ "$HTTP_CODE" = "200" ] && echo "✅ SUCCESS">>"$LOG_FILE" || echo "❌ FAILED">>"$LOG_FILE"
+EOF
+
+chmod +x /root/scripts/scrape-tenders.sh
+
+# Test it
+/root/scripts/scrape-tenders.sh
+
+# Check result
+tail -20 /var/log/tender-scraper.log
+
+# Add to crontab
+(crontab -l 2>/dev/null; echo "0 6 * * * /root/scripts/scrape-tenders.sh") | crontab -
+
+# Verify cron job
+crontab -l
+
+──────────────────────────────────────────────────────────────────────
+Step 3: Verify Everything Works
+──────────────────────────────────────────────────────────────────────
+
+# Check the log file (should show "✅ SUCCESS")
+tail -20 /var/log/tender-scraper.log
+
+# View all cron jobs (should show your new entry)
+crontab -l
+
+──────────────────────────────────────────────────────────────────────
+✅ THAT'S IT! You're Done!
+──────────────────────────────────────────────────────────────────────
+
+The scraper will now run automatically every day at:
+  🕒 6:00 AM UTC = 9:00 AM Rwanda time
+
+──────────────────────────────────────────────────────────────────────
+📊 Useful Commands
+──────────────────────────────────────────────────────────────────────
+
+# Run scraper manually (for testing)
+/root/scripts/scrape-tenders.sh
+
+# Watch the log in real-time
+tail -f /var/log/tender-scraper.log
+
+# View last 50 lines of log
+tail -50 /var/log/tender-scraper.log
+
+# View all cron jobs
+crontab -l
+
+# Edit cron jobs (if you need to change the schedule)
+crontab -e
+
+# Check if cron service is running
+systemctl status cron
+
+──────────────────────────────────────────────────────────────────────
+🔧 Troubleshooting
+──────────────────────────────────────────────────────────────────────
+
+If the test shows "❌ FAILED":
+
+1. Check if the website is accessible:
+   curl -I https://tender.pryro.com
+
+2. Check the full response:
+   tail -50 /var/log/tender-scraper.log
+
+3. Try running with verbose output:
+   curl -v -X POST https://tender.pryro.com/api/cron/new-tenders \
+     -H "x-cron-secret: tender-cron-secret-2024"
+
+──────────────────────────────────────────────────────────────────────
+📅 Schedule Options
+──────────────────────────────────────────────────────────────────────
+
+If you want to change when it runs, edit the crontab:
+
+crontab -e
+
+Then change the schedule line:
+
+# Every day at 9 AM Rwanda time (6 AM UTC)
+0 6 * * * /root/scripts/scrape-tenders.sh
+
+# Twice daily: 9 AM and 6 PM
+0 6,15 * * * /root/scripts/scrape-tenders.sh
+
+# Every 6 hours
+0 */6 * * * /root/scripts/scrape-tenders.sh
+
+# Monday to Friday only (9 AM)
+0 6 * * 1-5 /root/scripts/scrape-tenders.sh
+
+──────────────────────────────────────────────────────────────────────
+📞 Need Help?
+──────────────────────────────────────────────────────────────────────
+
+Full documentation: See CONTABO_CRON_SETUP.md
+Server IP: 84.247.178.165
+Log file: /var/log/tender-scraper.log
+Script location: /root/scripts/scrape-tenders.sh
+
+═══════════════════════════════════════════════════════════════════════

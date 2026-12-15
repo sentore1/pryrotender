@@ -1,0 +1,75 @@
+name: Daily Tender Scraper
+
+on:
+  schedule:
+    # Runs every day at 5:30 AM UTC (8:30 AM Rwanda time)
+    - cron: '30 5 * * *'
+  
+  # Allow manual trigger from GitHub Actions UI
+  workflow_dispatch:
+
+jobs:
+  scrape-tenders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    
+    steps:
+      - name: Trigger tender scraper
+        run: |
+          echo "🚀 Triggering tender scraper..."
+          echo "Time: $(date)"
+          
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+            https://tender.pryro.com/api/cron/new-tenders \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json" \
+            --max-time 300)
+          
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          
+          echo "Response Code: $HTTP_CODE"
+          echo "Response Body: $BODY"
+          
+          if [ "$HTTP_CODE" -eq 200 ]; then
+            echo "✅ Scraper completed successfully!"
+            
+            # Parse and display results
+            NEW_TENDERS=$(echo "$BODY" | jq -r '.new // 0')
+            SENT_NOTIFICATIONS=$(echo "$BODY" | jq -r '.sent // 0')
+            TOTAL_SCRAPED=$(echo "$BODY" | jq -r '.total_scraped // 0')
+            
+            echo ""
+            echo "📊 Results:"
+            echo "   - New tenders added: $NEW_TENDERS"
+            echo "   - Notifications sent to: $SENT_NOTIFICATIONS users"
+            echo "   - Total tenders scraped: $TOTAL_SCRAPED"
+            
+            # Create a summary for GitHub Actions
+            echo "## Tender Scraper Results 🎯" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "✅ **Status:** Success" >> $GITHUB_STEP_SUMMARY
+            echo "- 🆕 New tenders: $NEW_TENDERS" >> $GITHUB_STEP_SUMMARY
+            echo "- 📧 Notifications sent: $SENT_NOTIFICATIONS users" >> $GITHUB_STEP_SUMMARY
+            echo "- 📊 Total scraped: $TOTAL_SCRAPED tenders" >> $GITHUB_STEP_SUMMARY
+            echo "- ⏰ Run time: $(date)" >> $GITHUB_STEP_SUMMARY
+            
+          else
+            echo "❌ Scraper failed with HTTP code: $HTTP_CODE"
+            echo "$BODY"
+            exit 1
+          fi
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "⚠️ Tender scraper failed!"
+          echo "Please check the logs and investigate."
+          
+          # Create failure summary
+          echo "## Tender Scraper Failed ❌" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "The daily tender scraper did not complete successfully." >> $GITHUB_STEP_SUMMARY
+          echo "Please check the logs above for details." >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "⏰ Failed at: $(date)" >> $GITHUB_STEP_SUMMARY

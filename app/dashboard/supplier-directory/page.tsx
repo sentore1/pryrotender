@@ -9,6 +9,7 @@ type PublicSupplier = {
   logo_url: string | null;
   supplier_categories: string[];
   company_bio: string | null;
+  is_saved?: boolean;
 };
 
 type QuoteItem = { name: string; unit: string; qty: number };
@@ -24,15 +25,51 @@ export default function SupplierDirectoryPage() {
   const [sending, setSending] = useState(false);
   const [msg, setMsg] = useState('');
   const [sentLink, setSentLink] = useState('');
+  const [savingSupplier, setSavingSupplier] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
-      const { data } = await supabase
+      // Get current user
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      setCurrentUserId(user.id);
+
+      // Get all public suppliers
+      const { data: supplierData, error: supplierError } = await supabase
         .from('profiles')
-        .select('id, company_name, company_email, logo_url, supplier_categories, company_bio')
-        .eq('show_as_supplier', true)
+        .select('id, company_name, company_email, logo_url, supplier_categories, company_bio, show_as_supplier')
+        .neq('id', user.id) // Don't show current user
         .order('company_name');
-      setSuppliers((data || []) as PublicSupplier[]);
+
+      console.log('=== SUPPLIER DIRECTORY DEBUG ===');
+      console.log('Current user ID:', user.id);
+      console.log('Supplier data returned:', supplierData?.length || 0);
+      console.log('Error:', supplierError);
+      
+      // Filter to only show suppliers who have show_as_supplier = true (or null, which defaults to visible)
+      // AND have a company name set
+      const visibleSuppliers = (supplierData || []).filter(s => 
+        s.show_as_supplier !== false && s.company_name && s.company_name.trim() !== ''
+      );
+      
+      console.log('After filtering:', visibleSuppliers.length);
+      console.log('Sample suppliers:', visibleSuppliers.slice(0, 5).map(s => ({ name: s.company_name, visible: s.show_as_supplier })));
+
+      // Get saved suppliers for current user
+      const { data: savedData } = await supabase
+        .from('saved_suppliers')
+        .select('supplier_user_id')
+        .eq('user_id', user.id);
+
+      const savedIds = new Set((savedData || []).map(s => s.supplier_user_id));
+
+      const enrichedSuppliers = visibleSuppliers.map(s => ({
+        ...s,
+        is_saved: savedIds.has(s.id),
+      })) as PublicSupplier[];
+
+      setSuppliers(enrichedSuppliers);
       setLoading(false);
     };
     load();
@@ -41,7 +78,7 @@ export default function SupplierDirectoryPage() {
   const allCats = Array.from(new Set(suppliers.flatMap(s => s.supplier_categories || []))).sort();
 
   const filtered = suppliers.filter(s => {
-    const matchSearch = !search || s.company_name.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = !search || (s.company_name && s.company_name.toLowerCase().includes(search.toLowerCase()));
     const matchCat = !selectedCat || (s.supplier_categories || []).includes(selectedCat);
     return matchSearch && matchCat;
   });
@@ -74,11 +111,50 @@ export default function SupplierDirectoryPage() {
     const data = await res.json();
     if (data.success) {
       setSentLink(data.url);
-      setMsg('✓ Quote request created! Share the link with the supplier.');
+      setMsg('✓ Quote request sent! They will see it in their notifications.');
     } else {
       setMsg(data.error || 'Failed to create request.');
     }
     setSending(false);
+  };
+
+  const toggleSaveSupplier = async (supplierId: string) => {
+    if (!currentUserId) return;
+    setSavingSupplier(supplierId);
+    
+    const supplier = suppliers.find(s => s.id === supplierId);
+    if (!supplier) return;
+
+    if (supplier.is_saved) {
+      // Remove from saved
+      const { error } = await supabase
+        .from('saved_suppliers')
+        .delete()
+        .eq('user_id', currentUserId)
+        .eq('supplier_user_id', supplierId);
+      
+      if (!error) {
+        setSuppliers(prev => prev.map(s => 
+          s.id === supplierId ? { ...s, is_saved: false } : s
+        ));
+      }
+    } else {
+      // Add to saved
+      const { error } = await supabase
+        .from('saved_suppliers')
+        .insert({
+          user_id: currentUserId,
+          supplier_user_id: supplierId,
+        });
+      
+      if (!error) {
+        setSuppliers(prev => prev.map(s => 
+          s.id === supplierId ? { ...s, is_saved: true } : s
+        ));
+      }
+    }
+    
+    setSavingSupplier(null);
   };
 
   return (
@@ -130,7 +206,7 @@ export default function SupplierDirectoryPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map(s => (
-            <div key={s.id} className="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-3">
+            <div key={s.id} className="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-3 hover:shadow-lg transition-shadow">
               <div className="flex items-center gap-3">
                 {s.logo_url ? (
                   <img src={s.logo_url} alt={s.company_name} className="w-12 h-12 object-contain rounded-lg border border-gray-100 bg-gray-50 p-1 shrink-0" />
@@ -139,10 +215,27 @@ export default function SupplierDirectoryPage() {
                     <span className="text-lg font-bold text-blue-400">{s.company_name[0]?.toUpperCase()}</span>
                   </div>
                 )}
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-gray-900 truncate">{s.company_name}</p>
-                  {s.company_email && <p className="text-xs text-gray-400 truncate">{s.company_email}</p>}
                 </div>
+                <button
+                  onClick={() => toggleSaveSupplier(s.id)}
+                  disabled={savingSupplier === s.id}
+                  className={`shrink-0 p-1.5 rounded-lg transition ${
+                    s.is_saved 
+                      ? 'bg-yellow-50 text-yellow-600 hover:bg-yellow-100' 
+                      : 'bg-gray-50 text-gray-400 hover:bg-gray-100 hover:text-gray-600'
+                  }`}
+                  title={s.is_saved ? 'Remove from my suppliers' : 'Save to my suppliers'}
+                >
+                  {savingSupplier === s.id ? (
+                    <span className="animate-spin block w-4 h-4 border-2 border-current border-t-transparent rounded-full" />
+                  ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill={s.is_saved ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                    </svg>
+                  )}
+                </button>
               </div>
 
               {(s.supplier_categories || []).length > 0 && (
@@ -161,7 +254,7 @@ export default function SupplierDirectoryPage() {
                 onClick={() => openRequest(s.id, s.company_name)}
                 className="mt-auto w-full py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition"
               >
-                Send Quote Request
+                Request Quote
               </button>
             </div>
           ))}
@@ -227,10 +320,17 @@ export default function SupplierDirectoryPage() {
             {sentLink ? (
               <div className="bg-green-50 border border-green-200 rounded-lg p-3 space-y-2">
                 <p className="text-sm font-semibold text-green-700">{msg}</p>
+                <p className="text-xs text-gray-600">The supplier can view and respond to this quote request on their dashboard.</p>
                 <div className="flex gap-2">
                   <input readOnly value={sentLink} className="flex-1 px-2 py-1.5 bg-white border border-green-200 rounded text-xs text-gray-600" />
                   <button onClick={() => navigator.clipboard.writeText(sentLink)} className="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700">Copy</button>
                 </div>
+                <button
+                  onClick={() => { setRequesting(null); setSentLink(''); setMsg(''); }}
+                  className="w-full py-2 bg-gray-100 text-gray-700 text-xs font-semibold rounded-lg hover:bg-gray-200 transition mt-2"
+                >
+                  Close
+                </button>
               </div>
             ) : (
               <>
