@@ -170,9 +170,10 @@ async function parseMarkdownToDocx(markdown: string): Promise<(Paragraph | Table
                           new Paragraph({
                             children: [
                               new ImageRun({
+                                type: 'png',
                                 data: Buffer.from(stampData, 'base64'),
                                 transformation: { width: 70, height: 70 },
-                              }),
+                              } as any),
                             ],
                           }),
                         ],
@@ -205,12 +206,13 @@ async function parseMarkdownToDocx(markdown: string): Promise<(Paragraph | Table
               new Paragraph({
                 children: [
                   new ImageRun({
+                    type: 'png',
                     data: Buffer.from(base64Data, 'base64'),
                     transformation: {
                       width: alt.toLowerCase().includes('stamp') ? 60 : 180,
                       height: alt.toLowerCase().includes('stamp') ? 60 : 90,
                     },
-                  }),
+                  } as any),
                 ],
                 spacing: { before: 100, after: 100 },
               })
