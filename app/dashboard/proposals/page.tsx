@@ -244,13 +244,13 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
       const { width, height } = nat ? scaleToFit(nat.width, nat.height, 120, 50) : { width: 100, height: 40 };
       
       // Create table with logo on left and company info on right
-      const companyInfoLines = [
+      const companyInfoLines: string[] = [
         hp.companyName, 
         hp.companyAddress, 
         [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '),
         hp.companyWebsite,
         hp.tinNumber ? `VAT/TIN ${hp.tinNumber}` : null,
-      ].filter(Boolean);
+      ].filter((line): line is string => Boolean(line));
       
       const companyInfoParagraphs = companyInfoLines.map((line, idx) => 
         new Paragraph({
