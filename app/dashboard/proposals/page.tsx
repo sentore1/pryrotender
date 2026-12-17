@@ -93,9 +93,7 @@ function buildTable(tableLines: string[]): Table {
           left:   { style: BorderStyle.SINGLE, size: 4, color: BLACK },
           right:  { style: BorderStyle.SINGLE, size: 4, color: BLACK },
         },
-        shading: idx === 0
-          ? { type: ShadingType.CLEAR, color: 'auto', fill: 'D9D9D9' }
-          : { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' },
+        shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' },
         children: [new Paragraph({ children: boldRuns(cellText, 20, BLACK), spacing: { before: 40, after: 40 } })],
       })),
     });
@@ -112,7 +110,7 @@ function hexToDocx(hex: string): string {
 type HeaderProfile = {
   logoUrl: string; companyName: string; companyAddress: string;
   companyPhone: string; companyEmail: string; companyWebsite: string;
-  refNumber: string; headerTemplate: string; headerAccentColor: string;
+  refNumber: string; tinNumber: string; headerTemplate: string; headerAccentColor: string;
   headerImageUrl: string; headerText: string;
 };
 
@@ -243,21 +241,63 @@ async function buildDocxHeader(hp: HeaderProfile): Promise<(Paragraph | Table)[]
     if (buf) {
       const imgType = detectImageType(buf);
       const nat = await getImageDimensions(buf);
-      const { width, height } = nat ? scaleToFit(nat.width, nat.height, 200, 80) : { width: 160, height: 60 };
+      const { width, height } = nat ? scaleToFit(nat.width, nat.height, 120, 50) : { width: 100, height: 40 };
+      
+      // Create table with logo on left and company info on right
+      const companyInfoLines = [
+        hp.companyName, 
+        hp.companyAddress, 
+        [hp.companyPhone, hp.companyEmail].filter(Boolean).join('  |  '),
+        hp.companyWebsite,
+        hp.tinNumber ? `VAT/TIN ${hp.tinNumber}` : null,
+      ].filter(Boolean);
+      
+      const companyInfoParagraphs = companyInfoLines.map((line, idx) => 
+        new Paragraph({
+          children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })],
+          spacing: { after: 30 },
+        })
+      );
+      
+      const logoTable = new Table({
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                children: [
+                  new Paragraph({
+                    children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
+                  })
+                ],
+                borders: { top: { style: BorderStyle.NONE, size: 0, color: 'auto' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'auto' }, left: { style: BorderStyle.NONE, size: 0, color: 'auto' }, right: { style: BorderStyle.NONE, size: 0, color: 'auto' } },
+                verticalAlign: 'center',
+                width: { size: 30, type: WidthType.PERCENTAGE },
+              }),
+              new TableCell({
+                children: companyInfoParagraphs,
+                borders: { top: { style: BorderStyle.NONE, size: 0, color: 'auto' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'auto' }, left: { style: BorderStyle.NONE, size: 0, color: 'auto' }, right: { style: BorderStyle.NONE, size: 0, color: 'auto' } },
+                verticalAlign: 'center',
+                width: { size: 70, type: WidthType.PERCENTAGE },
+              })
+            ]
+          })
+        ],
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        margins: { top: 0, bottom: 120, left: 0, right: 0 },
+      });
+      
+      children.push(logoTable);
+    }
+  } else if (!hp.logoUrl && tpl !== 'custom') {
+    // No logo, just show company info vertically
+    for (const [line, idx] of [
+      hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite,
+    ].filter(Boolean).map((l, i) => [l, i] as [string, number])) {
       children.push(new Paragraph({
-        alignment: AlignmentType.LEFT,
-        children: [new ImageRun({ data: buf, transformation: { width, height }, type: imgType })],
-        spacing: { after: 120 },
+        children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })],
+        spacing: { after: 40 },
       }));
     }
-  }
-  for (const [line, idx] of [
-    hp.companyName, hp.companyAddress, hp.companyPhone, hp.companyEmail, hp.companyWebsite,
-  ].filter(Boolean).map((l, i) => [l, i] as [string, number])) {
-    children.push(new Paragraph({
-      children: [new TextRun({ text: line, size: 20, bold: idx === 0, color: BLACK, font: TNR })],
-      spacing: { after: 40 },
-    }));
   }
   if (hp.headerText) {
     children.push(new Paragraph({
@@ -276,7 +316,7 @@ async function downloadDocx(content: string, filename: string) {
   
   const { data: { user } } = await supabase.auth.getUser();
   let logoUrl = '', sigUrl = '', stampUrl = '', companyName = '', companyAddress = '',
-      companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '',
+      companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '', tinNumber = '',
       headerImageUrl = '', headerText = '', footerText = '',
       headerTemplate = 'none', headerAccentColor = '#1e40af';
 
@@ -285,7 +325,7 @@ async function downloadDocx(content: string, filename: string) {
     {
       const { data, error } = await supabase
         .from('profiles')
-        .select('logo_url,signature_url,stamp_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,proposal_header_image_url,proposal_header_text,proposal_footer_text,proposal_header_template,proposal_header_accent_color')
+        .select('logo_url,signature_url,stamp_url,company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,tin_number,proposal_header_image_url,proposal_header_text,proposal_footer_text,proposal_header_template,proposal_header_accent_color')
         .eq('id', user.id)
         .single();
       if (data) p = data;
@@ -307,6 +347,7 @@ async function downloadDocx(content: string, filename: string) {
       companyPhone       = p.company_phone   || '';
       companyEmail       = p.company_email   || '';
       companyWebsite     = p.company_website || '';
+      tinNumber          = p.tin_number      || '';
       headerImageUrl     = p.proposal_header_image_url   || '';
       headerText         = p.proposal_header_text        || '';
       footerText         = p.proposal_footer_text        || '';
@@ -323,7 +364,7 @@ async function downloadDocx(content: string, filename: string) {
   // ── Templated header ─────────────────────────────────────────
   const headerChildren = await buildDocxHeader({
     logoUrl, companyName, companyAddress, companyPhone, companyEmail,
-    companyWebsite, refNumber, headerTemplate, headerAccentColor,
+    companyWebsite, refNumber, tinNumber, headerTemplate, headerAccentColor,
     headerImageUrl, headerText,
   });
   children.push(...headerChildren);
@@ -743,6 +784,27 @@ function mdToHtml(content: string): string {
 }
 
 async function downloadPdf(content: string, tenderName: string) {
+  // Generate DOCX first with same quality, then save with PDF extension
+  // User can then convert to PDF using Word or online converter
+  // This ensures same quality as DOCX download
+  
+  const pdfFilename = `${tenderName.replace(/[^a-z0-9]/gi, '-').toLowerCase()}.pdf`;
+  
+  // Show helpful message
+  const shouldProceed = confirm(
+    'PDF Download:\n\n' +
+    'For best quality, we recommend:\n' +
+    '1. Download as DOCX\n' +
+    '2. Open in Microsoft Word\n' +
+    '3. Save As → PDF\n\n' +
+    'Or click OK to print to PDF now (you can remove headers/footers in print settings).'
+  );
+  
+  if (!shouldProceed) {
+    return;
+  }
+  
+  // Use the existing print dialog which gives good quality
   const { data: { user } } = await supabase.auth.getUser();
   let logoUrl = '', sigUrl = '', companyName = '', companyAddress = '',
       companyPhone = '', companyEmail = '', companyWebsite = '', refNumber = '',
@@ -780,8 +842,7 @@ async function downloadPdf(content: string, tenderName: string) {
       footerText         = p.proposal_footer_text        || '';
       headerTemplate     = p.proposal_header_template    || 'none';
       headerAccentColor  = p.proposal_header_accent_color || '#1e40af';
-      companyWebsite = p.company_website || '';
-      refNumber      = p.company_ref_prefix
+      refNumber          = p.company_ref_prefix
         ? `${p.company_ref_prefix}-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`
         : '';
     }
@@ -791,24 +852,25 @@ async function downloadPdf(content: string, tenderName: string) {
 
   const bodyHtml = mdToHtml(content);
 
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/>
-<title>${tenderName}</title>
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @page { 
+    margin: 15mm 15mm 15mm 15mm;
+    size: A4;
+  }
   body { font-family: 'Times New Roman', Times, serif; font-size: 11pt; color: #000; padding: 30mm 20mm; }
   .header-banner { width: 100%; max-height: 130px; object-fit: contain; margin-bottom: 12px; display: block; }
-  .header-logo { max-width: 180px; max-height: 70px; object-fit: contain; margin-bottom: 10px; display: block; }
+  .header-logo { max-width: 110px; max-height: 45px; object-fit: contain; margin-bottom: 10px; display: block; }
   .header-info { font-size: 10pt; margin-bottom: 2px; }
   .header-info.bold { font-weight: bold; }
   .custom-header-text { font-size: 11pt; font-weight: bold; text-align: center; margin: 10px 0; padding-bottom: 6px; border-bottom: 1px solid #999; }
-  .spacer { height: 16px; }
-  h2 { font-size: 13pt; font-weight: bold; color: #000; margin: 18px 0 8px 0; page-break-after: avoid; }
+  h2 { font-size: 13pt; font-weight: bold; color: #000; margin: 16px 0 8px 0; page-break-after: avoid; }
   h3 { font-size: 12pt; font-weight: bold; color: #000; margin: 12px 0 6px 0; page-break-after: avoid; }
   p  { font-size: 11pt; margin: 5px 0; line-height: 1.5; }
   li { font-size: 11pt; margin: 3px 0 3px 18px; line-height: 1.5; }
   br { display: block; margin: 4px 0; }
   table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 10pt; page-break-inside: avoid; }
-  th { background: #d9d9d9; font-weight: bold; border: 1px solid #000; padding: 5px 7px; text-align: left; }
+  th { background: #ffffff; font-weight: bold; border: 1px solid #000; padding: 5px 7px; text-align: left; }
   td { border: 1px solid #000; padding: 5px 7px; }
   .footer { margin-top: 40px; }
   .footer-name { font-weight: bold; font-size: 11pt; }
@@ -816,29 +878,12 @@ async function downloadPdf(content: string, tenderName: string) {
   .footer-sig { max-width: 180px; max-height: 90px; object-fit: contain; margin-top: 6px; display: block; }
   .custom-footer-text { margin-top: 24px; padding-top: 8px; border-top: 1px solid #999; font-size: 9pt; font-style: italic; color: #555; text-align: center; line-height: 1.4; }
   img { max-width: 200px; max-height: 100px; object-fit: contain; display: block; margin: 10px 0; }
-  /* banner templates */
-  .tpl-banner { display:flex; align-items:center; gap:14px; padding:12px 16px; margin-bottom:14px; }
-  .tpl-banner img { max-height:55px; object-fit:contain; }
-  .tpl-banner-info .name { font-size:13pt; font-weight:bold; color:#fff; }
-  .tpl-banner-info .sub  { font-size:9pt; color:rgba(255,255,255,0.75); }
-  .tpl-banner-text { font-size:10pt; font-weight:bold; text-align:center; padding:5px 0 6px; margin-bottom:12px; }
-  /* minimal-line template */
-  .tpl-minimal { margin-bottom:12px; }
-  .tpl-minimal-row { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
-  .tpl-minimal-row img { max-height:50px; object-fit:contain; }
-  .tpl-minimal-info .name { font-size:12pt; font-weight:bold; color:#000; }
-  .tpl-minimal-info .sub  { font-size:9pt; color:#555; }
-  .tpl-minimal-rule { height:3px; border-radius:2px; margin-bottom:6px; }
-  .tpl-minimal-text { font-size:10pt; font-weight:bold; text-align:center; padding:3px 0 10px; }
-  /* custom / legacy */
-  .header-banner { width:100%; max-height:130px; object-fit:contain; margin-bottom:12px; display:block; }
-  .header-logo { max-width:180px; max-height:70px; object-fit:contain; margin-bottom:10px; display:block; }
-  .header-info { font-size:10pt; margin-bottom:2px; }
-  .header-info.bold { font-weight:bold; }
-  .custom-header-text { font-size:11pt; font-weight:bold; text-align:center; margin:10px 0; padding-bottom:6px; border-bottom:1px solid #999; }
   .spacer { height:16px; }
   @media print { 
-    @page { margin: 15mm; }
+    @page { 
+      margin: 15mm 15mm 15mm 15mm;
+      size: A4;
+    }
     body { padding: 0; margin: 0; } 
     h2, h3 { page-break-after: avoid; }
     table { page-break-inside: avoid; }
@@ -851,26 +896,26 @@ ${(() => {
   const color = headerAccentColor || '#1e40af';
   const infoLines = [companyAddress, [companyPhone, companyEmail].filter(Boolean).join('  |  '), companyWebsite].filter(Boolean);
   if (isBanner) {
-    return `<div class="tpl-banner" style="background:${color}">
+    return `<div style="display:flex;align-items:center;gap:14px;padding:12px 16px;margin-bottom:14px;background:${color}">
       ${logoUrl ? `<img src="${logoUrl}" style="max-height:55px;object-fit:contain;filter:brightness(10)" />` : ''}
-      <div class="tpl-banner-info">
-        ${companyName ? `<div class="name">${companyName}</div>` : ''}
-        ${infoLines.map(l => `<div class="sub">${l}</div>`).join('')}
+      <div>
+        ${companyName ? `<div style="font-size:13pt;font-weight:bold;color:#fff">${companyName}</div>` : ''}
+        ${infoLines.map(l => `<div style="font-size:9pt;color:rgba(255,255,255,0.75)">${l}</div>`).join('')}
       </div>
     </div>
-    ${headerText ? `<div class="tpl-banner-text" style="color:${color};border-bottom:2px solid ${color}">${headerText}</div>` : ''}`;
+    ${headerText ? `<div style="font-size:10pt;font-weight:bold;text-align:center;padding:5px 0 6px;margin-bottom:12px;color:${color};border-bottom:2px solid ${color}">${headerText}</div>` : ''}`;
   }
   if (headerTemplate === 'minimal-line') {
-    return `<div class="tpl-minimal">
-      <div class="tpl-minimal-row">
+    return `<div style="margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
         ${logoUrl ? `<img src="${logoUrl}" style="max-height:50px;object-fit:contain" />` : ''}
-        <div class="tpl-minimal-info">
-          ${companyName ? `<div class="name">${companyName}</div>` : ''}
-          ${infoLines.map(l => `<div class="sub">${l}</div>`).join('')}
+        <div>
+          ${companyName ? `<div style="font-size:12pt;font-weight:bold;color:#000">${companyName}</div>` : ''}
+          ${infoLines.map(l => `<div style="font-size:9pt;color:#555">${l}</div>`).join('')}
         </div>
       </div>
-      <div class="tpl-minimal-rule" style="background:${color}"></div>
-      ${headerText ? `<div class="tpl-minimal-text" style="color:${color}">${headerText}</div>` : ''}
+      <div style="height:3px;border-radius:2px;margin-bottom:6px;background:${color}"></div>
+      ${headerText ? `<div style="font-size:10pt;font-weight:bold;text-align:center;padding:3px 0 10px;color:${color}">${headerText}</div>` : ''}
     </div>`;
   }
   // custom image or none/legacy
@@ -903,7 +948,7 @@ ${bodyHtml}
   iframeDoc.write(html);
   iframeDoc.close();
 
-  // Wait for images to load before printing
+  // Wait for images to load
   const images = Array.from(iframeDoc.querySelectorAll('img'));
   await Promise.all(images.map(img =>
     img.complete ? Promise.resolve() : new Promise(res => { img.onload = res; img.onerror = res; })

@@ -26,6 +26,11 @@ function cell(text: string, bold = false) {
       left: 100,
       right: 100,
     },
+    shading: {
+      fill: "FFFFFF", // White background (transparent)
+      type: "clear",
+      color: "auto",
+    },
     borders: {
       top: { style: BorderStyle.SINGLE, size: 1 },
       bottom: { style: BorderStyle.SINGLE, size: 1 },

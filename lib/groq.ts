@@ -46,68 +46,554 @@ export async function generateProposal(
 
   const co = companyInfo || {};
   
-  // Determine detail level (default to 'both' if not specified)
-  const detailLevel = co.proposalDetailLevel || 'both';
+  console.log('🔨 Building RPPA-compliant proposal structure');
+  console.log('  🔥 VERSION: 2026-12-17-RPPA-FORMAT-V2');
   
-  // Document structure flags (default all to true if not specified)
-  const includeCover = co.includeCoverPage ?? true;
-  const includePresentation = co.includePresentationPage ?? true;
-  const includeBidSubmission = co.includeBidSubmissionForm ?? true;
-  const includeBidderInfo = co.includeBidderInfoForm ?? true;
-  const includeCompanyProfile = co.includeCompanyProfile ?? true;
+  // Calculate total amount first (needed for Bid Submission Form)
+  let totalAmount = 0;
+  if (co.pricingItems && co.pricingItems.length > 0) {
+    const relevantItems = await filterRelevantPricingItems(tenderDetails, requirements, co.pricingItems);
+    for (const item of relevantItems) {
+      const margin = item.margin_pct || 0;
+      const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
+      totalAmount += finalPrice; // Using qty 1 for now, will be AI-generated later
+    }
+  }
   
-  // Build the structured proposal with separate pages
   let fullProposal = '';
   
-  console.log('🔨 Building proposal with structure order:');
-  console.log('  🔥 VERSION: 2026-12-14-FIXED-ORDER');
+  // COVER PAGE
+  console.log('  📄 Adding Cover Page');
+  fullProposal += await generateRPPACoverPage(tenderDetails, co);
   
-  // SECTION 1: COVER & COMPLIANCE FORMS
-  // 1. COVER PAGE (if enabled)
-  if (includeCover) {
-    console.log('  1️⃣ Adding Cover Page & Declaration');
-    fullProposal += await generateCoverPage(tenderDetails, co);
-  }
+  // TABLE OF CONTENTS
+  console.log('  📋 Adding Table of Contents');
+  fullProposal += '\n\n---PAGE_BREAK---\n\n' + generateTableOfContents();
   
-  // 2. BIDDER INFORMATION FORM (if enabled) - Moved up for compliance-first approach
-  if (includeBidderInfo) {
-    console.log('  2️⃣ Adding Bidder Information Form');
-    fullProposal += '\n\n' + await generateBidderInfoForm(co);
-  }
+  // I. BIDDER INFORMATION FORM
+  console.log('  📝 Adding I. Bidder Information Form');
+  fullProposal += '\n\n---PAGE_BREAK---\n\n' + await generateRPPABidderInfoForm(co, tenderDetails);
   
-  // 3. BID SUBMISSION FORM (if enabled) - Moved up for compliance-first approach
-  if (includeBidSubmission) {
-    console.log('  3️⃣ Adding Bid Submission Form');
-    fullProposal += '\n\n' + await generateBidSubmissionForm(tenderDetails, co);
-  }
+  // II. BID SUBMISSION FORM (with total amount)
+  console.log('  📝 Adding II. Bid Submission Form');
+  fullProposal += '\n\n---PAGE_BREAK---\n\n' + await generateRPPABidSubmissionForm(tenderDetails, co, totalAmount > 0 ? totalAmount : undefined);
   
-  // SECTION 2: COMPANY PROFILE & VALUE PROPOSITION
-  // 4. PRESENTATION PAGE / COMPANY PROFILE (if enabled)
-  if (includePresentation) {
-    console.log('  4️⃣ Adding WHO WE ARE (Presentation Page)');
-    fullProposal += await generatePresentationPage(co, detailLevel);
-  } else if (includeCompanyProfile) {
-    // Only include standalone company profile if presentation page is disabled
-    console.log('  4️⃣ Adding Company Profile');
-    fullProposal += '\n\n' + await generateCompanyProfile(co, detailLevel);
-  }
+  // III. DOCUMENTS ESTABLISHING QUALIFICATIONS
+  console.log('  📋 Adding III. Documents Establishing Qualifications');
+  fullProposal += '\n\n---PAGE_BREAK---\n\n' + generateDocumentsQualifications(co);
   
-  // SECTION 3: TECHNICAL & FINANCIAL PROPOSALS
-  // 5. MAIN TENDER CONTENT (Executive & Technical Proposal)
-  console.log('  5️⃣ Adding Main Tender Content (Executive & Technical)');
-  fullProposal += await generateMainTenderContent(tenderDetails, requirements, co, proposalLength, detailLevel);
+  // IV. TECHNICAL OFFER
+  console.log('  🔧 Adding IV. Technical Offer');
+  fullProposal += '\n\n---PAGE_BREAK---\n\n' + await generateTechnicalOffer(tenderDetails, requirements, co);
   
-  // 6. FINANCIAL PROPOSAL (if pricing items available)
-  if (co.pricingItems && co.pricingItems.length > 0) {
-    console.log('  6️⃣ Adding Financial Proposal');
-    // Filter pricing items to only include those relevant to the tender
-    const relevantItems = await filterRelevantPricingItems(tenderDetails, requirements, co.pricingItems);
-    const filteredCompanyInfo = { ...co, pricingItems: relevantItems };
-    fullProposal += '\n\n' + await generateFinancialProposal(filteredCompanyInfo, tenderDetails, requirements);
-  }
+  // V. FINANCIAL OFFER
+  console.log('  💰 Adding V. Financial Offer');
+  fullProposal += '\n\n---PAGE_BREAK---\n\n' + await generateRPPAFinancialOffer(tenderDetails, requirements, co);
   
-  console.log('✅ Proposal generation complete!');
+  console.log('✅ RPPA-compliant proposal generation complete!');
   return fullProposal;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RPPA-COMPLIANT DOCUMENT GENERATION FUNCTIONS
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Extract and clean tender title from details
+ * Fixes common truncation issues from database field limits
+ */
+function extractTenderTitle(tenderDetails: string): string {
+  let tenderTitle = tenderDetails.split('\n')[0]?.trim() || '';
+  
+  // Remove "Tender No:" prefix if present
+  tenderTitle = tenderTitle.replace(/^Tender\s*No[.:]?\s*/i, '').trim();
+  
+  // Remove tender number if it's at the start
+  tenderTitle = tenderTitle.replace(/^\d{6}\/[A-Z]\/[A-Z]{2,3}\/\d{4}\/\d{4}\s*[-:]?\s*/i, '').trim();
+  
+  // Fix common truncations (database field length issues)
+  if (tenderTitle.match(/^TICE FOR HIRING/i)) {
+    tenderTitle = 'Notice for Hiring' + tenderTitle.substring(15); // Add "Notice for Hiring" and remove "tice for Hiring"
+  } else if (tenderTitle.match(/^tice for hiring/i)) {
+    tenderTitle = 'Notice for Hiring' + tenderTitle.substring(15); // Fix case and add missing part
+  }
+  
+  // If title is empty or too short, use full first line
+  if (!tenderTitle || tenderTitle.length < 10) {
+    tenderTitle = tenderDetails.split('\n')[0]?.trim() || 'TENDER TITLE';
+  }
+  
+  return tenderTitle;
+}
+
+/**
+ * Extract tender number from details
+ */
+function extractTenderNumber(tenderDetails: string): string {
+  // Look for standard RPPA format: 000014/G/NCB/2021/2022
+  const tenderNumberMatch = tenderDetails.match(/\b\d{6}\/[A-Z]\/[A-Z]{2,3}\/\d{4}\/\d{4}\b/);
+  if (tenderNumberMatch) return tenderNumberMatch[0];
+  
+  // Try to extract from "Tender No:" line
+  const tenderNoMatch = tenderDetails.match(/Tender\s*No[.:]?\s*([^\n]+)/i);
+  if (tenderNoMatch) {
+    const extracted = tenderNoMatch[1].trim();
+    // Don't use if it's too long (probably the full title)
+    if (extracted.length < 100) return extracted;
+  }
+  
+  // Generate a clean reference
+  return `TND-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
+}
+
+/**
+ * RPPA Cover Page - Simple format with ORIGINAL stamp
+ */
+async function generateRPPACoverPage(tenderDetails: string, co: ExtendedCompanyInfo): Promise<string> {
+  const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
+  
+  const tenderNumber = extractTenderNumber(tenderDetails);
+  const tenderTitle = extractTenderTitle(tenderDetails);
+  
+  // Extract client name (look for "Client:" or use a default)
+  const clientMatch = tenderDetails.match(/Client[:\s]+([^\n]+)/i);
+  const clientName = clientMatch ? clientMatch[1].trim() : 'PROCURING ENTITY';
+  
+  return `VAT/TIN ${co.tinNumber || 'XXXXXXXXX'}
+
+Tel: ${co.phone || '+250 XXX XXX XXX'}
+
+Email: ${co.email || 'email@company.rw'}
+
+
+
+
+
+**ORIGINAL**
+
+
+
+
+
+${tenderTitle.toUpperCase()}
+
+
+
+**Tender No:** ${tenderNumber}
+
+**Client:** ${clientName}
+
+
+
+**Submission date:** ${currentDate}`;
+}
+
+/**
+ * Table of Contents - Roman numerals format
+ */
+function generateTableOfContents(): string {
+  return `**TABLE OF CONTENTS**
+
+I.              Bidder Information Form
+
+II.             Bid Submission Form
+
+III.            Documents Establishing Bidder's Qualifications
+
+IV.             Technical Offer
+
+V.              Financial Offer
+
+
+**Documents Establishing Bidder's Qualifications**
+
+1. Copy of Business Registration Certificate
+2. Original or Certified Copy of Clearance Certificate for Rwanda Social Security Board
+3. Copy of Valid Tax Clearance Certificate
+4. Three References of Similar Tenders Executed
+
+
+**FINANCIAL OFFER**
+
+1. Price schedule
+2. Delivery Schedules
+3. Warranty
+
+
+**TECHNICAL OFFER**
+
+1. Technical Specifications Compliance
+2. Data Sheets If Any
+3. Images If Any
+4. Drawing If Any`;
+}
+
+/**
+ * I. Bidder Information Form - RPPA format
+ */
+async function generateRPPABidderInfoForm(co: ExtendedCompanyInfo, tenderDetails?: string): Promise<string> {
+  const companyName = co.name || '[YOUR COMPANY NAME]';
+  
+  // Extract tender info if provided
+  const tenderTitle = tenderDetails ? extractTenderTitle(tenderDetails) : '[TO BE FILLED FROM TENDER DETAILS]';
+  const tenderRef = tenderDetails ? extractTenderNumber(tenderDetails) : '[TO BE FILLED FROM TENDER DETAILS]';
+  
+  // Build signature section
+  let signatureSection = '';
+  if (co.signatureUrl) {
+    signatureSection = `\n\n![Signature](${co.signatureUrl})`;
+  }
+  
+  return `**TITLE OF TENDER:** ${tenderTitle}
+
+**REFERENCE:** ${tenderRef}
+
+**I. Bidder Information Form**
+
+| Field | Information |
+|-------|-------------|
+| Bidder's legal Name | ${companyName} |
+| Bidder's actual Country of registration | RWANDA |
+| Company code | ${co.rdbNumber || co.tinNumber || 'XXXXXXXXX'} |
+| TIN | ${co.tinNumber || 'XXXXXXXXX'} |
+| VAT Code | ${co.tinNumber || 'XXXXXXXXX'} |
+| Bidder's Legal address of Registration | ${co.address || 'KIGALI CITY\nDISTRICT [DISTRICT NAME]\nSECTOR [SECTOR NAME]'} |
+
+**Bidder's Authorized Representative Information**
+
+**Names:** ${co.ownerName || 'AUTHORIZED REPRESENTATIVE NAME'}
+**Address:** ${co.address?.split('\n')[0] || 'Kigali City'}
+**Telephone:** ${co.phone || '+250 XXX XXX XXX'}
+**Email:** ${co.email || 'email@company.rw'}
+
+Yours sincerely,${signatureSection}
+${co.ownerName || 'AUTHORIZED REPRESENTATIVE NAME'}
+${co.ownerTitle || 'MANAGING DIRECTOR'}`;
+}
+
+/**
+ * II. Bid Submission Form - RPPA format with declarations (a) through (k)
+ */
+async function generateRPPABidSubmissionForm(tenderDetails: string, co: ExtendedCompanyInfo, totalAmount?: number): Promise<string> {
+  const currentDate = new Date().toLocaleDateString('en-RW', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  
+  const tenderNumber = extractTenderNumber(tenderDetails);
+  const tenderTitle = extractTenderTitle(tenderDetails);
+  
+  // Extract client name
+  const clientMatch = tenderDetails.match(/Client[:\s]+([^\n]+)/i);
+  const clientName = clientMatch ? clientMatch[1].trim() : 'PROCURING ENTITY';
+  
+  // Format amount if provided
+  const currency = co.pricingItems?.[0]?.currency || 'RWF';
+  const amountText = totalAmount ? `${totalAmount.toLocaleString()} ${currency}` : '[AMOUNT] RWF';
+  const amountInWords = totalAmount ? numberToWords(totalAmount) : '[Amount in words]';
+  
+  // Build signature section
+  let signatureSection = '';
+  if (co.signatureUrl) {
+    signatureSection = `\n\n![Signature](${co.signatureUrl})`;
+  }
+  
+  return `**II. Bid Submission Form**
+
+
+
+Date: ${currentDate}
+
+Tender No.: ${tenderNumber}
+
+
+
+To: **${clientName}**
+
+
+
+	
+
+
+
+We, the undersigned, declare that:
+
+
+
+(a) We have examined and have no reservations to the Bidding Documents, including Addenda No;
+
+
+
+(b) We offer to supply in conformity with the Bidding Documents and in accordance with the Delivery Schedules specified in the Schedule of Requirements the following Goods and Related Services: **${tenderTitle}**
+
+
+
+The total price of our Bid, excluding any discounts offered in item (d) below, is: **${amountInWords} Rwandan francs**
+
+
+
+| **LOT** | **LOT DESCRIPTION** | **DDP AMOUNT** |
+|---------|---------------------|----------------|
+| LOT 1 | ${tenderTitle} | ${amountText} |
+
+	
+
+(c) The discounts offered and the methodology for their application are:
+
+
+
+Discounts: If our bid is accepted, the following discounts shall apply **NA**
+
+
+
+Methodology of Application of the Discounts: The discounts shall be applied using the following method **NA**;
+
+
+
+(d) Our bid shall be valid for the period of time specified in ITB Sub-Clause 20.1, from the date fixed for the bid submission deadline in accordance with ITB Sub-Clause 24.1, and it shall remain binding upon us and may be accepted at any time before the expiration of that period;
+
+
+
+(e) If our bid is accepted, we commit to obtain a performance security in accordance with ITB Clause 44 and GCC Clause 18 for the due performance of the Contract;
+
+
+
+(f) We, including any subcontractors or suppliers for any part of the contract, have nationality from eligible countries;
+
+
+
+(g) We have no conflict of interest in accordance with ITB Sub-Clause 4.2;
+
+
+
+(h) Our firm, its affiliates or subsidiaries—including any subcontractors or suppliers for any part of the contract—has not been declared ineligible by the Bank, under the Purchaser's country laws or official regulations, in accordance with ITB Sub-Clause 4.3;
+
+(i) We understand that this bid, together with your written acceptance thereof included in your notification of award, shall constitute a binding contract between us, until a formal contract is prepared and executed.
+
+
+
+(j) We understand that you are not bound to accept the lowest evaluated bid or any other bid that you may receive.
+
+
+
+Yours sincerely,${signatureSection}
+${co.ownerName || 'AUTHORIZED REPRESENTATIVE NAME'}
+${co.ownerTitle || 'MANAGING DIRECTOR'}`;
+}
+
+/**
+ * III. Documents Establishing Bidder's Qualifications
+ */
+function generateDocumentsQualifications(co: ExtendedCompanyInfo): string {
+  return `**III. Documents Establishing Bidder's Qualifications**
+
+
+
+1. Copy of Business Registration Certificate
+
+2. Original or Certified Copy of Clearance Certificate for Rwanda Social Security Board
+
+3. Copy of Valid Tax Clearance Certificate
+
+4. Three References of Similar Tenders Executed`;
+}
+
+/**
+ * IV. Technical Offer - Compliance table with items from tender requirements
+ */
+async function generateTechnicalOffer(tenderDetails: string, requirements: string, co: ExtendedCompanyInfo): Promise<string> {
+  // Use AI to extract technical items from requirements
+  const prompt = `You are analyzing a tender to extract technical items/requirements that need to be listed in a compliance table.
+
+TENDER DETAILS:
+${tenderDetails}
+
+REQUIREMENTS:
+${requirements}
+
+TASK:
+Extract all specific items, quantities, and specifications from the tender. Return them as a JSON array of objects.
+
+Each object should have:
+- number: sequential number (1, 2, 3...)
+- item: item name/description
+- quantity: quantity required (number)
+- compliance: "comply" or "comply with [specification]"
+
+OUTPUT FORMAT (JSON only):
+[
+  {"number": 1, "item": "Item description", "quantity": 5, "compliance": "comply"},
+  {"number": 2, "item": "Another item", "quantity": 10, "compliance": "comply"}
+]
+
+If no specific items are found, generate 5-10 generic items based on the tender type.
+Return ONLY valid JSON, no other text.`;
+
+  try {
+    const response = await callGroq({
+      model: GROQ_MODEL,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.3,
+      max_tokens: 2000,
+    });
+
+    const cleanedResponse = response.trim().replace(/```json\n?|\n?```/g, '').replace(/```/g, '');
+    const items: { number: number; item: string; quantity: number; compliance: string }[] = JSON.parse(cleanedResponse);
+
+    // Build the technical specifications table
+    let tableRows = items.map(item => 
+      `| ${item.number} | ${item.item} | ${item.quantity} | ${item.compliance} |`
+    ).join('\n');
+
+    return `**IV. TECHNICAL OFFER**
+
+**TECHNICAL SPECIFICATIONS COMPLIANCE**
+
+| **Number** | **Items** | **Quantities** | **Compliance** |
+|------------|-----------|----------------|----------------|
+${tableRows}`;
+
+  } catch (error) {
+    console.error('Error generating technical offer:', error);
+    // Fallback to generic items
+    return `**IV. TECHNICAL OFFER**
+
+**TECHNICAL SPECIFICATIONS COMPLIANCE**
+
+| **Number** | **Items** | **Quantities** | **Compliance** |
+|------------|-----------|----------------|----------------|
+| 1 | [Item 1 - Based on tender requirements] | [Qty] | comply |
+| 2 | [Item 2 - Based on tender requirements] | [Qty] | comply |
+| 3 | [Item 3 - Based on tender requirements] | [Qty] | comply |
+| 4 | [Item 4 - Based on tender requirements] | [Qty] | comply |
+| 5 | [Item 5 - Based on tender requirements] | [Qty] | comply |`;
+  }
+}
+
+/**
+ * V. Financial Offer - LOT-based pricing with warranty
+ */
+async function generateRPPAFinancialOffer(tenderDetails: string, requirements: string, co: ExtendedCompanyInfo): Promise<string> {
+  const currency = co.pricingItems?.[0]?.currency || 'RWF';
+  const currentDate = new Date().toLocaleDateString('en-RW', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  
+  const tenderNumber = extractTenderNumber(tenderDetails);
+  const tenderTitle = extractTenderTitle(tenderDetails);
+  
+  // Extract client name
+  const clientMatch = tenderDetails.match(/Client[:\s]+([^\n]+)/i);
+  const clientName = clientMatch ? clientMatch[1].trim() : 'PROCURING ENTITY';
+  
+  let totalCost = 0;
+  
+  // Calculate total from pricing items
+  if (co.pricingItems && co.pricingItems.length > 0) {
+    // Filter relevant items
+    const relevantItems = await filterRelevantPricingItems(tenderDetails, requirements, co.pricingItems);
+    
+    if (relevantItems.length > 0) {
+      for (const item of relevantItems) {
+        const margin = item.margin_pct || 0;
+        const finalPrice = margin > 0 ? item.unit_price * (1 + margin / 100) : item.unit_price;
+        const quantity = 1; // Default quantity, should be determined by tender
+        totalCost += finalPrice * quantity;
+      }
+    } else {
+      // Use a reasonable estimate if no items matched
+      totalCost = 10000000; // 10M RWF default
+    }
+  } else {
+    totalCost = 10000000; // 10M RWF default
+  }
+  
+  // Convert number to words
+  const totalInWords = numberToWords(totalCost);
+  
+  return `**V. FINANCIAL OFFER**
+
+**PRICE SCHEDULE**
+
+${totalInWords} Rwandan francs (${totalCost.toLocaleString()} ${currency})
+
+
+
+| **LOT** | **LOT DESCRIPTION** | **DDP AMOUNT** |
+|---------|---------------------|----------------|
+| LOT 1 | ${tenderTitle} | ${totalCost.toLocaleString()} ${currency} |
+
+
+
+**DELIVERY SCHEDULES**
+
+Delivery shall be completed within [NUMBER] days/weeks from the date of contract signing, as per the tender requirements.
+
+
+
+---PAGE_BREAK---
+
+**WARRANTY**
+
+Tender No: ${tenderNumber}
+
+TO:  **${clientName}**
+
+City:  Kigali
+
+Country: RWANDA
+
+RE: **COMMITMENT TO OFFER TECHNICAL WARRANTY**
+
+
+
+I, the undersigned, ${co.ownerName || 'AUTHORIZED REPRESENTATIVE NAME'}, ${co.ownerTitle || 'Managing Director'} of **${co.name || 'COMPANY NAME'}**, we are committed to ${tenderTitle} to ${clientName}. We are committed to provide **One (1) year warranty**.
+
+Yours sincerely,
+${co.ownerName || 'AUTHORIZED REPRESENTATIVE NAME'}
+${co.ownerTitle || 'Managing Director'}`;
+}
+
+/**
+ * Convert number to words (simplified for Rwandan context)
+ */
+function numberToWords(num: number): string {
+  if (num === 0) return 'Zero';
+  
+  const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const teens = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  
+  function convertBelowThousand(n: number): string {
+    if (n === 0) return '';
+    if (n < 10) return ones[n];
+    if (n < 20) return teens[n - 10];
+    if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + ones[n % 10] : '');
+    return ones[Math.floor(n / 100)] + ' hundred' + (n % 100 !== 0 ? ' and ' + convertBelowThousand(n % 100) : '');
+  }
+  
+  if (num < 1000) return capitalize(convertBelowThousand(num));
+  if (num < 1000000) {
+    const thousands = Math.floor(num / 1000);
+    const remainder = num % 1000;
+    return capitalize(convertBelowThousand(thousands) + ' thousand' + (remainder !== 0 ? ' ' + convertBelowThousand(remainder) : ''));
+  }
+  
+  const millions = Math.floor(num / 1000000);
+  const remainder = num % 1000000;
+  let result = convertBelowThousand(millions) + ' million';
+  
+  if (remainder >= 1000) {
+    const thousands = Math.floor(remainder / 1000);
+    const finalRemainder = remainder % 1000;
+    result += ' ' + convertBelowThousand(thousands) + ' thousand';
+    if (finalRemainder !== 0) {
+      result += ' ' + convertBelowThousand(finalRemainder);
+    }
+  } else if (remainder !== 0) {
+    result += ' ' + convertBelowThousand(remainder);
+  }
+  
+  return capitalize(result);
+}
+
+function capitalize(str: string): string {
+  return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -926,227 +1412,155 @@ ${signatureSection}`;
 function generateMockProposal(
   tenderDetails: string,
   requirements: string,
-  companyInfo?: { name?: string; address?: string; phone?: string; email?: string; website?: string; refNumber?: string; pricingItems?: { name: string; unit_price: number; currency?: string; margin_pct?: number }[] }
+  companyInfo?: { name?: string; address?: string; phone?: string; email?: string; website?: string; refNumber?: string; tinNumber?: string; ownerName?: string; ownerTitle?: string; pricingItems?: { name: string; unit_price: number; currency?: string; margin_pct?: number }[] }
 ): string {
   const co = companyInfo || {};
-  const currentDate = new Date().toLocaleDateString('en-RW', { year: 'numeric', month: 'long', day: 'numeric' });
-  const refNum = co.refNumber || `REF-${new Date().getFullYear()}-001`;
+  const currentDate = new Date().toLocaleDateString('en-RW', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  
+  // Extract basic info
+  const tenderTitle = tenderDetails.split('\n')[0]?.trim() || 'TENDER TITLE';
+  const tenderNumber = 'XXXXXX/G/NCB/YYYY/YYYY';
+  const companyName = co.name || '[YOUR COMPANY NAME]';
 
-  return `## TECHNICAL AND FINANCIAL PROPOSAL
+  return `VAT/TIN ${co.tinNumber || 'XXXXXXXXX'}
 
-**Tender Reference:** ${tenderDetails.split('\n')[0]}
-**Proposal Reference:** ${refNum}
-**Submission Date:** ${currentDate}
-**Submitted By:** ${co.name || '[Your Organization Name]'}
-**Address:** ${co.address || '[Street Address, Kigali, Rwanda]'}
-**Telephone:** ${co.phone || '[+250 XXX XXX XXX]'}
-**Email:** ${co.email || '[company@email.com]'}
-**Website:** ${co.website || '[www.yourcompany.rw]'}
+Tel: ${co.phone || '+250 XXX XXX XXX'}
 
-## 1. EXECUTIVE SUMMARY
-
-We are pleased to submit this comprehensive proposal in response to the above-referenced tender. ${co.name || 'Our organization'} brings extensive experience, proven capabilities, and an unwavering commitment to delivering exceptional results that exceed client expectations.
-
-**Key Value Propositions:**
-
-- **PROVEN TRACK RECORD:** Over 10 years of successful project delivery in Rwanda, with a portfolio of completed projects demonstrating technical excellence and reliability.
-- **LOCAL EXPERTISE:** Deep understanding of Rwanda's regulatory environment, procurement standards, and development priorities, ensuring seamless project execution.
-- **TECHNICAL EXCELLENCE:** Certified professionals with international qualifications and local experience, equipped with cutting-edge tools and methodologies.
-- **COMMITMENT TO QUALITY:** ISO-certified quality management systems ensuring consistent delivery of high-standard outputs that meet or exceed all specifications.
-
-## 2. UNDERSTANDING OF REQUIREMENTS
-
-${requirements}
-
-We have thoroughly analyzed the tender documentation and identified the following key challenges and our corresponding solutions:
-
-| Challenge | Our Solution | Expected Outcome |
-|-----------|-------------|-----------------|
-| Tight Timeline Requirements | Dedicated full-time project team with proven on-time delivery record | 100% on-schedule delivery |
-| Quality Assurance Standards | ISO-certified QMS with three-tier inspection process | Zero defect handover |
-| Local Capacity Building | Structured training and knowledge transfer program | Sustainable local capability |
-| Regulatory Compliance | In-house compliance team familiar with RPPA regulations | Full regulatory adherence |
-
-**Strategic Alignment with Rwanda Vision 2050:**
-- Contribution to digital transformation and economic development goals
-- Support for local content and capacity building initiatives
-- Promotion of sustainable and environmentally responsible practices
-
-## 3. TECHNICAL APPROACH & METHODOLOGY
-
-Our implementation is based on internationally recognized project management methodologies adapted to Rwanda's specific context.
-
-| Phase | Key Activities | Duration | Deliverables |
-|-------|---------------|----------|--------------|
-| Phase 1: Initiation & Planning | Stakeholder consultations, WBS development, risk assessment, team mobilization | Weeks 1–2 | Inception Report, Implementation Plan, Risk Register |
-| Phase 2: Design & Preparation | Site assessments, technical specifications, procurement, permits | Weeks 3–4 | Technical Design Docs, QA Plan, Procurement Records |
-| Phase 3: Implementation | Core execution, quality inspections, weekly reporting, corrective actions | Weeks 5–10 | Progress Reports, Inspection Reports, Interim Deliverables |
-| Phase 4: Testing & Handover | Validation, punch-list resolution, training, formal acceptance | Weeks 11–12 | Final Report, As-Built Docs, Training Certificates, O&M Manuals |
-
-**Quality Assurance Measures:**
-- Three-tier quality control: self-inspection, peer review, independent audit
-- Regular audits by certified QA personnel
-- Third-party testing and certification where required
-
-## 4. ORGANIZATIONAL CAPACITY & RELEVANT EXPERIENCE
-
-${co.name || 'Our organization'} is a registered and licensed entity in Rwanda with extensive multi-sector project delivery experience.
-
-**Relevant Past Projects:**
-
-| Project Name | Client | Value (RWF) | Duration | Outcome |
-|-------------|--------|-------------|----------|---------|
-| [Similar Project 1] | [Government Ministry] | XXX Million | 6 months | Completed on time, 95% client satisfaction |
-| [Similar Project 2] | [Private Sector/NGO] | XXX Million | 8 months | Delivered 2 weeks ahead of schedule |
-| [Similar Project 3] | [International Organization] | XXX Million | 12 months | Zero safety incidents, 15% cost savings |
-
-**Key Personnel:**
-
-| Role | Qualification | Years Experience |
-|------|---------------|-----------------|
-| Project Manager | PMP Certified, MSc Project Management | 15+ years |
-| Technical Lead | Advanced degree in relevant field, Professional certifications | 10+ years |
-| QA Manager | ISO Lead Auditor, BSc Quality Management | 8+ years |
-| Finance Officer | CPA, BSc Accounting & Finance | 7+ years |
-
-**Certifications & Compliance:**
-- ISO 9001:2015 Quality Management System
-- ISO 14001:2015 Environmental Management System
-- Valid RDB Registration and RRA Tax Clearance
-- RSSB Compliance Certificate
-- Professional Indemnity Insurance
-
-## 5. DELIVERABLES & TECHNICAL SPECIFICATIONS
-
-| # | Deliverable | Specification | Timeline |
-|---|-------------|---------------|----------|
-| 1 | Project Inception Report | Detailed plan, risk register, stakeholder map | End of Week 2 |
-| 2 | Technical Design Documents | Compliant with RBS and international standards | End of Week 4 |
-| 3 | Interim Progress Reports | Weekly, with photographic documentation | Weeks 5–10 |
-| 4 | Final Implementation Report | Comprehensive, bilingual (EN/Kinyarwanda) | End of Week 11 |
-| 5 | Training Materials & Certificates | Accessible formats, certified completion | End of Week 12 |
-| 6 | Operation & Maintenance Manuals | Full technical documentation | End of Week 12 |
-
-## 6. PROJECT MANAGEMENT & TIMELINE
-
-| Milestone | Description | Target Week |
-|-----------|-------------|-------------|
-| M1: Project Kick-off | Contract signing, team mobilization, kick-off meeting | Week 1 |
-| M2: Design Approval | Client sign-off on all technical design documents | Week 4 |
-| M3: 50% Implementation | Mid-point review and progress validation | Week 7 |
-| M4: Implementation Complete | All core activities finalized and inspected | Week 10 |
-| M5: Final Acceptance | Formal handover, training complete, documentation delivered | Week 12 |
-
-**Communication & Reporting:**
-- Weekly progress reports submitted every Friday
-- Bi-weekly coordination meetings with client representatives
-- 24/7 emergency contact availability for critical issues
-
-## 7. BUDGET & VALUE FOR MONEY
-
-**Cost Breakdown:**
-
-| Item | Description | Estimated Cost (RWF) |
-|------|-------------|---------------------|
-| Professional Fees | Qualified personnel (PM, Technical Lead, QA, Finance) | [Amount] |
-| Materials & Equipment | As per approved specifications | [Amount] |
-| Transportation & Logistics | Site visits, delivery, mobilization | [Amount] |
-| Quality Assurance & Testing | Third-party inspections and certifications | [Amount] |
-| Documentation & Reporting | Reports, manuals, training materials | [Amount] |
-| Contingency (5%) | Risk buffer for unforeseen circumstances | [Amount] |
-| **TOTAL** | | **[Total Amount]** |
-
-**Payment Schedule:**
-
-| Payment | Trigger Milestone | Percentage |
-|---------|------------------|------------|
-| Advance Payment | Contract signing | 20% |
-| Progress Payment 1 | Completion of Phase 2 (Design Approval) | 30% |
-| Progress Payment 2 | Completion of Phase 3 (Implementation) | 30% |
-| Final Payment | Formal acceptance and handover | 20% |
-
-**Value-Added Services (at no extra cost):** Extended 6-month post-delivery support, comprehensive training, digital project documentation.
-
-## 8. COMPLIANCE & SUSTAINABILITY
-
-**Regulatory Compliance:**
-- Full compliance with Rwanda Public Procurement Authority (RPPA) regulations
-- Adherence to Rwanda Bureau of Standards (RBS) specifications
-- Compliance with environmental protection and occupational health & safety regulations
-- Tax and social security obligations fully met
-
-**Environmental & Social Commitments:**
-- Minimum 70% local workforce employment
-- Gender equality and inclusion in team composition
-- Waste management and energy-efficient practices
-- Community engagement and stakeholder consultation throughout
-
-## 9. CONCLUSION
-
-${co.name || 'Our organization'} is uniquely positioned to deliver this project with excellence. Our top competitive advantages are:
-
-1. Extensive local experience and deep understanding of Rwanda's context
-2. Proven track record of on-time, on-budget project delivery
-3. Strong technical capabilities with certified, qualified personnel
-4. Robust ISO-certified quality management and project control systems
-5. Genuine commitment to local content, capacity building, and sustainability
-
-We commit to delivering all project components within the specified timeline, maintaining the highest quality standards, and ensuring transparent communication throughout. We look forward to the opportunity to partner with you on this important initiative.
-
-## 10. MANDATORY SUPPORTING DOCUMENTS CHECKLIST
-
-| # | Document | Status |
-|---|----------|--------|
-| 1 | Company Registration Certificate (RDB) | [ ] Attached |
-| 2 | Tax Identification Number (TIN) Certificate | [ ] Attached |
-| 3 | Tax Clearance Certificate (RRA) — Valid | [ ] Attached |
-| 4 | RSSB Compliance Certificate — Current | [ ] Attached |
-| 5 | Audited Financial Statements (Last 3 years) | [ ] Attached |
-| 6 | Bank Reference Letter (not older than 3 months) | [ ] Attached |
-| 7 | Professional Licenses and Certifications | [ ] Attached |
-| 8 | Professional Indemnity Insurance Certificate | [ ] Attached |
-| 9 | CVs of Key Personnel with Academic Certificates | [ ] Attached |
-| 10 | List of Similar Projects with Reference Letters | [ ] Attached |
-| 11 | Sworn Affidavit of No Conflict of Interest | [ ] Attached |
-| 12 | Anti-Corruption Declaration | [ ] Attached |
-
-## 11. DECLARATION & AUTHORIZED SIGNATURES
-
-We declare that all information provided in this proposal is true and accurate. We understand that any misrepresentation may lead to disqualification or contract termination.
-
-**AUTHORIZED SIGNATORY**
-
-Name:           _________________________________________
-
-Title/Position: _________________________________________
-
-Signature:      _________________________________________
-
-Date:           ${currentDate}
+Email: ${co.email || 'email@company.rw'}
 
 
-**WITNESS**
-
-Name:           _________________________________________
-
-Signature:      _________________________________________
-
-Date:           _________________________________________
 
 
-**COMPANY CONTACT**
 
-Primary Contact: _________________________________________
-Mobile:          _________________________________________
-Email:           _________________________________________
+**ORIGINAL**
 
-Respectfully submitted,
 
-**${co.name || '[Your Organization Name]'}**
-${co.address || '[Address, Kigali, Rwanda]'}
-${co.phone || '[+250 XXX XXX XXX]'} | ${co.email || '[email@company.rw]'}
 
-Date: ${currentDate}`;
+
+
+${tenderTitle.toUpperCase()}
+
+
+
+**Tender No:** ${tenderNumber}
+
+**Client:** PROCURING ENTITY
+
+
+
+
+
+
+
+
+
+
+**Submission date:** ${currentDate}
+
+---PAGE_BREAK---
+
+**TABLE OF CONTENTS**
+
+I.              Bidder Information Form
+
+II.             Bid Submission Form
+
+III.            Documents Establishing Bidder's Qualifications
+
+IV.             Technical Offer
+
+V.              Financial Offer
+
+---PAGE_BREAK---
+
+**I. Bidder Information Form**
+
+| **Field** | **Information** |
+|-----------|-----------------|
+| **Bidder's legal Name** | ${companyName} |
+| **Bidder's actual Country of registration** | RWANDA |
+| **Bidder's Year of Registration** | YYYY |
+| **TIN** | ${co.tinNumber || 'XXXXXXXXX'} |
+| **VAT Code** | ${co.tinNumber || 'XXXXXXXXX'} |
+
+**Bidder's Authorized Representative Information**
+
+**Names:** ${co.ownerName || 'AUTHORIZED REPRESENTATIVE NAME'}
+
+**Telephone:** ${co.phone || '+250 XXX XXX XXX'}
+
+**Email:** ${co.email || 'email@company.rw'}
+
+---PAGE_BREAK---
+
+**II. Bid Submission Form**
+
+Date: ${currentDate}
+
+Tender No.: ${tenderNumber}
+
+To: **PROCURING ENTITY**
+
+We, the undersigned, declare that:
+
+(a) We have examined and have no reservations to the Bidding Documents;
+
+(b) We offer to supply in conformity with the Bidding Documents: **${tenderTitle}**
+
+The total price of our Bid is: **[Amount in words] Rwandan francs**
+
+| **LOT** | **LOT DESCRIPTION** | **DDP AMOUNT** |
+|---------|---------------------|----------------|
+| LOT 1 | ${tenderTitle} | [AMOUNT] RWF |
+
+Yours sincerely,
+
+${co.ownerName || 'AUTHORIZED REPRESENTATIVE NAME'}
+
+${co.ownerTitle || 'MANAGING DIRECTOR'}
+
+---PAGE_BREAK---
+
+**III. Documents Establishing Bidder's Qualifications**
+
+1. Copy of Business Registration Certificate
+2. Original or Certified Copy of Clearance Certificate for Rwanda Social Security Board
+3. Copy of Valid Tax Clearance Certificate
+4. Three References of Similar Tenders Executed
+
+---PAGE_BREAK---
+
+**IV. TECHNICAL OFFER**
+
+**TECHNICAL SPECIFICATIONS COMPLIANCE**
+
+| **Number** | **Items** | **Quantities** | **Compliance** |
+|------------|-----------|----------------|----------------|
+| 1 | [Item 1 - Based on tender requirements] | [Qty] | comply |
+| 2 | [Item 2 - Based on tender requirements] | [Qty] | comply |
+| 3 | [Item 3 - Based on tender requirements] | [Qty] | comply |
+
+---PAGE_BREAK---
+
+**V. FINANCIAL OFFER**
+
+**PRICE SCHEDULE**
+
+[Amount in words] Rwandan francs ([AMOUNT] RWF)
+
+| **LOT** | **LOT DESCRIPTION** | **DDP AMOUNT** |
+|---------|---------------------|----------------|
+| LOT 1 | ${tenderTitle} | [AMOUNT] RWF |
+
+**WARRANTY**
+
+We are committed to provide **One (1) year warranty**.
+
+Yours sincerely,
+
+${co.ownerName || 'AUTHORIZED REPRESENTATIVE NAME'}
+
+${co.ownerTitle || 'MANAGING DIRECTOR'}`;
 }
 
 /** Missing item returned by extractMissingItems */

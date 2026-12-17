@@ -337,7 +337,7 @@ async function downloadDocx(markdown: string, title: string) {
         children.push(new Table({
           width: { size: 100, type: WidthType.PERCENTAGE },
           rows: [
-            new TableRow({ tableHeader: true, children: hdrs.map(h => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'D9D9D9' }, children: [new Paragraph({ children: [new TextRun({ text: h.replace(/\*\*/g, '').replace(/\*/g, ''), bold: true, color: BLACK, size: 20, font: TNR })] })] })) }),
+            new TableRow({ tableHeader: true, children: hdrs.map(h => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' }, children: [new Paragraph({ children: [new TextRun({ text: h.replace(/\*\*/g, '').replace(/\*/g, ''), bold: true, color: BLACK, size: 20, font: TNR })] })] })) }),
             ...rows.map(row => new TableRow({ children: row.map(cell => new TableCell({ shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' }, children: [new Paragraph({ children: [new TextRun({ text: cell.replace(/\*\*/g, '').replace(/\*/g, ''), size: 20, color: BLACK, font: TNR })] })] })) })),
           ],
         }));

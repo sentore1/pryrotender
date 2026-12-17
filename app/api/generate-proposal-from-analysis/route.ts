@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     try {
       const { data, error: profileErr } = await client
         .from('profiles')
-        .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,stamp_url,proposal_length,proposal_header_text,proposal_footer_text,proposal_header_image_url,proposal_header_template,proposal_header_accent_color,proposal_detail_level,include_cover_page,include_presentation_page,include_bid_submission_form,include_bidder_info_form,include_company_profile,smart_document_filtering')
+        .select('company_name,company_address,company_phone,company_email,company_website,company_ref_prefix,company_bio,required_documents,former_clients,logo_url,signature_url,stamp_url,proposal_length,proposal_header_text,proposal_footer_text,proposal_header_image_url,proposal_header_template,proposal_header_accent_color,proposal_detail_level,include_cover_page,include_presentation_page,include_bid_submission_form,include_bidder_info_form,include_company_profile,smart_document_filtering,year_established,rdb_number,tin_number,organization_type,owner_name,owner_title')
         .eq('id', user.id)
         .single();
       profile = data;
@@ -139,6 +139,12 @@ export async function POST(request: NextRequest) {
       includeBidderInfoForm: profile?.include_bidder_info_form,
       includeCompanyProfile: profile?.include_company_profile,
       smartDocumentFiltering: smartFiltering,
+      yearEstablished: profile?.year_established,
+      rdbNumber: profile?.rdb_number,
+      tinNumber: profile?.tin_number,
+      organizationType: profile?.organization_type,
+      ownerName: profile?.owner_name,
+      ownerTitle: profile?.owner_title,
     };
 
     const proposalContent = await generateProposal(tenderDetails, requirements, companyInfo, proposalLength);
